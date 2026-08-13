@@ -1,0 +1,32 @@
+# ─────────────────────────────────────────────────────────────
+# Configuracion Nixpacks para desplegar @poli-erp/api en Dokploy
+# ─────────────────────────────────────────────────────────────
+#
+# En Dokploy:
+#   1. Crea una Aplicacion apuntando a este repositorio.
+#   2. Build type: Nixpacks  |  Build path: /
+#   3. En la pestana "Environment" agrega al menos:
+#        NIXPACKS_CONFIG_FILE = nixpacks.api.toml
+#        NODE_ENV             = production
+#        API_PORT             = 3000   (debe coincidir con el puerto del dominio)
+#        DATABASE_URL         = postgresql://...  (URL del Postgres de Dokploy)
+#        API_URL, CORS_ORIGIN, JWT_SECRET, JWT_EXPIRES_IN,
+#        JWT_REFRESH_SECRET, JWT_REFRESH_EXPIRES_IN   (ver .env.example)
+#   4. En "Domains" expone el puerto API_PORT (p. ej. 3000).
+#   5. Deploy.
+# ─────────────────────────────────────────────────────────────
+
+[phases.install]
+# Instala todas las dependencias del monorepo (pnpm workspace)
+cmds = ["pnpm install --frozen-lockfile"]
+
+[phases.build]
+# Genera el cliente de Prisma, compila @poli-erp/shared y @poli-erp/database,
+# y construye la API con NestJS (turbo respeta el orden de dependencias).
+# DATABASE_URL se lee desde el entorno de Dokploy en tiempo de build.
+cmds = ["pnpm exec turbo run build --filter=@poli-erp/api"]
+
+[start]
+# Aplica migraciones pendientes y levanta el servidor NestJS.
+# Mismos comandos que usaba el antiguo entrypoint Docker.
+cmd = "pnpm --filter @poli-erp/database exec prisma migrate deploy --schema=packages/database/prisma/schema.prisma && pnpm --filter @poli-erp/api run start:prod"
