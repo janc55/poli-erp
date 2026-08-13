@@ -21,12 +21,19 @@
 cmds = ["pnpm install --frozen-lockfile"]
 
 [phases.build]
-# Genera el cliente de Prisma, compila @poli-erp/shared y @poli-erp/database,
-# y construye la API con NestJS (turbo respeta el orden de dependencias).
-# DATABASE_URL se lee desde el entorno de Dokploy en tiempo de build.
-cmds = ["pnpm exec turbo run build --filter=@poli-erp/api"]
+# IMPORTANTE (Prisma): se genera el cliente ANTES de compilar, y de forma
+# secuencial. Turbo tambien programa `prisma generate`, pero lo ejecuta
+# EN PARALELO con el `tsc` de @poli-erp/database, asi que TypeScript a veces
+# compila contra @prisma/client sin generar -> "has no exported member".
+# `pnpm --filter <pkg> exec/run` se ejecuta dentro de la carpeta del paquete,
+# por eso el schema se pasa como --schema=prisma/schema.prisma.
+cmds = [
+  "pnpm --filter @poli-erp/database exec prisma generate --schema=prisma/schema.prisma",
+  "pnpm --filter @poli-erp/database run build",
+  "pnpm --filter @poli-erp/shared run build",
+  "pnpm --filter @poli-erp/api run build",
+]
 
 [start]
 # Aplica migraciones pendientes y levanta el servidor NestJS.
-# Mismos comandos que usaba el antiguo entrypoint Docker.
-cmd = "pnpm --filter @poli-erp/database exec prisma migrate deploy --schema=packages/database/prisma/schema.prisma && pnpm --filter @poli-erp/api run start:prod"
+cmd = "pnpm --filter @poli-erp/database exec prisma migrate deploy --schema=prisma/schema.prisma && pnpm --filter @poli-erp/api run start:prod"

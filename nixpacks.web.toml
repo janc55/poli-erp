@@ -20,9 +20,13 @@
 cmds = ["pnpm install --frozen-lockfile"]
 
 [phases.build]
-# Compila @poli-erp/shared y la app Next.js (incluye output standalone).
-# NEXT_PUBLIC_API_URL debe estar definida en el entorno de build.
-cmds = ["pnpm exec turbo run build --filter=@poli-erp/web"]
+# Compila @poli-erp/shared y la app Next.js de forma secuencial y
+# determinista (sin turbo). NEXT_PUBLIC_API_URL debe estar definida
+# en el entorno de build de Dokploy.
+cmds = [
+  "pnpm --filter @poli-erp/shared run build",
+  "pnpm --filter @poli-erp/web run build",
+]
 
 [start]
 # Arranca Next.js en produccion (escucha en 0.0.0.0, puerto PORT o 3000)
