@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useAuth } from '@/hooks/useAuth';
 import {
   Plus,
   RefreshCw,
@@ -40,6 +42,8 @@ interface Appointment {
   queueNumber?: number;
   arrivedAt?: string;
   waitingSince?: string;
+  queueEntry?: { id: string };
+  patientId?: string;
 }
 
 interface Doctor {
@@ -423,6 +427,8 @@ function NotesPrompt({ open, onClose, onConfirm, title }: {
 // ─── Main component ───────────────────────────────────────────────────
 // ──────────────────────────────────────────────────────────────────────
 export default function AppointmentsPage() {
+  const router = useRouter();
+  const { user } = useAuth();
   const [tab, setTab] = useState<Tab>('hoy');
 
   const [todayData, setTodayData] = useState<Appointment[]>([]);
@@ -566,9 +572,17 @@ export default function AppointmentsPage() {
   }
   async function actStartConsultation(a: Appointment) {
     setLoading((p) => ({ ...p, [a.id]: true }));
-    try { await api.queue.call(a.id); await refreshPolling(); if (tab === 'todas') fetchAll(); }
-    catch (e) { console.error(e); }
-    finally { setLoading((p) => ({ ...p, [a.id]: false })); }
+    try {
+      if (a.queueEntry?.id) {
+        await api.queue.call(a.queueEntry.id).catch(() => {});
+      }
+      const patId = a.patientId ?? (a.patient as any)?.id ?? '';
+      router.push(`/medical-records?appointmentId=${a.id}&patientId=${patId}`);
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoading((p) => ({ ...p, [a.id]: false }));
+    }
   }
 
   // queue actions
@@ -689,6 +703,7 @@ export default function AppointmentsPage() {
           </div>
           <AppointmentTable rows={todayData} busy={loading} onConfirm={actConfirm} onCheckIn={actCheckIn}
             onCancel={(a) => setCancelTarget(a)} onReschedule={(a) => setReschedTarget(a)} onStart={actStartConsultation}
+            userRole={user?.role}
             showPatientLink
           />
         </div>
@@ -726,7 +741,8 @@ export default function AppointmentsPage() {
           <div className="rounded-xl border border-slate-200 bg-white">
             <AppointmentTable rows={allItems} busy={loading} onConfirm={actConfirm} onCheckIn={actCheckIn}
               onCancel={(a) => setCancelTarget(a)} onReschedule={(a) => setReschedTarget(a)} onStart={actStartConsultation}
-              showPatientLink
+              userRole={user?.role}
+            showPatientLink
             />
             <div className="flex items-center justify-between border-t border-slate-200 px-5 py-3 text-sm">
               <span className="text-slate-500">Página {page} de {totalPages}</span>
@@ -897,7 +913,7 @@ export default function AppointmentsPage() {
 
 // ─── Reusable appointment table ────────────────────────────────────────
 function AppointmentTable({
-  rows, busy, onConfirm, onCheckIn, onCancel, onReschedule, onStart, showPatientLink,
+  rows, busy, onConfirm, onCheckIn, onCancel, onReschedule, onStart, showPatientLink, userRole,
 }: {
   rows: Appointment[];
   busy: Record<string, boolean | undefined>;
@@ -907,6 +923,7 @@ function AppointmentTable({
   onReschedule: (a: Appointment) => void;
   onStart: (a: Appointment) => void;
   showPatientLink?: boolean;
+  userRole?: string;
 }) {
   if (rows.length === 0) {
     return <div className="p-10 text-center text-sm text-slate-500">Sin resultados.</div>;
@@ -957,10 +974,10 @@ function AppointmentTable({
                       <UserCheck className="h-3.5 w-3.5" /> Check-in
                     </button>
                   )}
-                  {a.status === 'CHECKED_IN' && (
+                  {['CHECKED_IN', 'CALLED', 'IN_PROGRESS'].includes(a.status ?? '') && (userRole === 'DOCTOR' || !userRole) && (
                     <button onClick={() => onStart(a)} disabled={busy[a.id]}
                       className="flex items-center gap-1 rounded-lg bg-purple-600 text-white hover:bg-purple-700 px-2 py-1 text-xs disabled:opacity-50">
-                      <Play className="h-3.5 w-3.5" /> Iniciar consulta
+                      <Play className="h-3.5 w-3.5" /> {a.status === 'IN_PROGRESS' ? 'Continuar consulta' : 'Iniciar consulta'}
                     </button>
                   )}
                   {['SCHEDULED', 'CONFIRMED'].includes(a.status ?? '') && (
@@ -969,7 +986,7 @@ function AppointmentTable({
                       <CalendarClock className="h-3.5 w-3.5" /> Reagendar
                     </button>
                   )}
-                  {!['CANCELLED', 'NO_SHOW', 'COMPLETED'].includes(a.status ?? '') && (
+                  {!['CANCELLED', 'NO_SHOW', 'COMPLETED', 'IN_PROGRESS'].includes(a.status ?? '') && (
                     <button onClick={() => onCancel(a)} disabled={busy[a.id]}
                       className="flex items-center gap-1 rounded-lg border border-red-300 px-2 py-1 text-xs text-red-700 hover:bg-red-50 disabled:opacity-50">
                       <XCircle className="h-3.5 w-3.5" /> Cancelar

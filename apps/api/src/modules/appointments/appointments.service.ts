@@ -14,6 +14,7 @@ import {
   UpdateAppointmentDto,
 } from './dto/appointment.dto';
 import { PaginationQueryDto } from '../../shared/dto/pagination.dto';
+import type { AuthUser } from '../../shared/decorators/current-user.decorator';
 
 @Injectable()
 export class AppointmentsService {
@@ -23,13 +24,14 @@ export class AppointmentsService {
     private audit: AuditService,
   ) {}
 
-  async findAll(clinicId: string, query: PaginationQueryDto) {
+  async findAll(clinicId: string, query: PaginationQueryDto, user?: AuthUser) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
     const skip = (page - 1) * limit;
 
     const where = {
       clinicId,
+      ...(user?.role === 'DOCTOR' && { doctorId: user.id }),
       ...(query.search && {
         OR: [
           { patient: { firstName: { contains: query.search, mode: 'insensitive' as const } } },
@@ -147,6 +149,9 @@ export class AppointmentsService {
     if (!appointment) throw new NotFoundException('Cita no encontrada');
     if (appointment.status === AppointmentStatus.CANCELLED) {
       throw new BadRequestException('La cita ya está cancelada');
+    }
+    if (appointment.status === AppointmentStatus.IN_PROGRESS) {
+      throw new BadRequestException('No se puede cancelar una consulta que ya está en progreso. Debe finalizar la consulta.');
     }
 
     const updated = await this.prisma.appointment.update({
@@ -292,11 +297,14 @@ export class AppointmentsService {
     };
   }
 
-  async getWaitingList(clinicId: string) {
+  async getWaitingList(clinicId: string, user?: AuthUser) {
     const data = await this.prisma.queueEntry.findMany({
       where: {
         status: { in: [QueueStatus.WAITING, QueueStatus.IN_CONSULTATION] },
-        appointment: { clinicId },
+        appointment: {
+          clinicId,
+          ...(user?.role === 'DOCTOR' && { doctorId: user.id }),
+        },
       },
       include: {
         appointment: {
@@ -312,7 +320,7 @@ export class AppointmentsService {
     return { success: true, data };
   }
 
-  async getToday(clinicId: string) {
+  async getToday(clinicId: string, user?: AuthUser) {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const tomorrow = new Date(today);
@@ -321,6 +329,7 @@ export class AppointmentsService {
     const data = await this.prisma.appointment.findMany({
       where: {
         clinicId,
+        ...(user?.role === 'DOCTOR' && { doctorId: user.id }),
         dateTime: { gte: today, lt: tomorrow },
       },
       include: {

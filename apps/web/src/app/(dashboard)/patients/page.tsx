@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { api } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { calculateAge } from '@/lib/format';
+import { useAuth } from '@/hooks/useAuth';
 
 interface Patient {
   id: string;
@@ -32,7 +33,7 @@ const emptyForm: PatientFormData = {
   firstName: '',
   lastName: '',
   birthDate: '',
-  gender: 'M',
+  gender: 'MALE',
   phone: '',
 };
 
@@ -60,6 +61,7 @@ function isActive(p: Patient) {
 }
 
 export default function PatientsPage() {
+  const { user } = useAuth();
   const [patients, setPatients] = useState<Patient[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -110,13 +112,15 @@ export default function PatientsPage() {
             Gestión de pacientes registrados
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setModalOpen(true)}
-          className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700"
-        >
-          + Nuevo paciente
-        </button>
+        {user?.role !== 'DOCTOR' && (
+          <button
+            type="button"
+            onClick={() => setModalOpen(true)}
+            className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700"
+          >
+            + Nuevo paciente
+          </button>
+        )}
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -349,8 +353,8 @@ function PatientModal({
                 onChange={(e) => setField('gender', e.target.value)}
                 className="rounded-lg border border-slate-300 px-3 py-2 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100 w-full"
               >
-                <option value="M">Masculino</option>
-                <option value="F">Femenino</option>
+                <option value="MALE">Masculino</option>
+                <option value="FEMALE">Femenino</option>
                 <option value="OTHER">Otro</option>
               </select>
             </label>

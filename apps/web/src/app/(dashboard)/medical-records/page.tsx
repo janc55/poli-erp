@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, Suspense } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight, FileText, Plus, Search, X } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
+import { ChevronLeft, ChevronRight, FileText, Plus, Search, X, Check } from 'lucide-react';
 import { api } from '@/lib/api/client';
 import { formatDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -44,6 +45,7 @@ interface Cie10Code {
 }
 interface Appointment {
   id: string;
+  dateTime?: string;
   scheduledAt?: string;
   date?: string;
   startTime?: string;
@@ -51,7 +53,9 @@ interface Appointment {
   patientId?: string;
   doctor?: Doctor;
   motivo?: string;
+  reason?: string;
   status?: string;
+  queueEntry?: { id: string };
 }
 
 const inputClass =
@@ -113,14 +117,18 @@ function Modal({
   );
 }
 
-export default function MedicalRecordsPage() {
+function MedicalRecordsContent() {
+  const searchParams = useSearchParams();
+  const initialAppointmentId = searchParams.get('appointmentId');
+  const initialPatientId = searchParams.get('patientId');
+
   const [records, setRecords] = useState<MedicalRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
-  const [openModal, setOpenModal] = useState(false);
+  const [openModal, setOpenModal] = useState(Boolean(initialAppointmentId || initialPatientId));
 
   async function load() {
     setLoading(true);
@@ -311,12 +319,22 @@ export default function MedicalRecordsPage() {
       <NewRecordModal
         open={openModal}
         onClose={() => setOpenModal(false)}
+        initialAppointmentId={initialAppointmentId}
+        initialPatientId={initialPatientId}
         onSaved={() => {
           setOpenModal(false);
           load();
         }}
       />
     </div>
+  );
+}
+
+export default function MedicalRecordsPage() {
+  return (
+    <Suspense fallback={<div className="p-10 text-center text-slate-500">Cargando historias clínicas...</div>}>
+      <MedicalRecordsContent />
+    </Suspense>
   );
 }
 
@@ -329,10 +347,14 @@ function NewRecordModal({
   open,
   onClose,
   onSaved,
+  initialAppointmentId,
+  initialPatientId,
 }: {
   open: boolean;
   onClose: () => void;
   onSaved: () => void;
+  initialAppointmentId?: string | null;
+  initialPatientId?: string | null;
 }) {
   const [patientQuery, setPatientQuery] = useState('');
   const [patientOptions, setPatientOptions] = useState<Patient[]>([]);
@@ -366,6 +388,7 @@ function NewRecordModal({
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [completeConsultation, setCompleteConsultation] = useState(true);
 
   useEffect(() => {
     if (!open) return;
@@ -385,6 +408,28 @@ function NewRecordModal({
   }, [patientQuery, open]);
 
   useEffect(() => {
+    if (!open) return;
+    if (initialAppointmentId) {
+      api.appointments.get(initialAppointmentId)
+        .then((res) => {
+          const apt = res.data as Appointment;
+          if (apt) {
+            setAppointment(apt);
+            if (apt.patient) setPatient(apt.patient as Patient);
+            if (apt.dateTime) {
+              setFecha(new Date(apt.dateTime).toISOString().slice(0, 16));
+            }
+          }
+        })
+        .catch(() => {});
+    } else if (initialPatientId && !patient) {
+      api.patients.get(initialPatientId).then((res) => {
+        if (res.data) setPatient(res.data as Patient);
+      }).catch(() => {});
+    }
+  }, [open, initialAppointmentId, initialPatientId]);
+
+  useEffect(() => {
     if (!open || !patient) {
       setAppointmentOptions([]);
       setAppointment(null);
@@ -396,10 +441,19 @@ function NewRecordModal({
       .then((res) => {
         const list = (res.data ?? []) as Appointment[];
         setAppointmentOptions(list);
+        if (initialAppointmentId) {
+          const match = list.find((a) => a.id === initialAppointmentId);
+          if (match) {
+            setAppointment(match);
+            if (match.dateTime) {
+              setFecha(new Date(match.dateTime).toISOString().slice(0, 16));
+            }
+          }
+        }
       })
       .catch(() => setAppointmentOptions([]))
       .finally(() => setLoadingAppts(false));
-  }, [patient, open]);
+  }, [patient, open, initialAppointmentId]);
 
   useEffect(() => {
     if (!open) return;
@@ -494,27 +548,37 @@ function NewRecordModal({
       const h = num(altura);
       if (h !== null) vitales.height = h;
 
-      await api.medicalRecords.create({
+      const payload: Record<string, unknown> = {
         patientId: patient.id,
-        appointmentId: appointment?.id ?? null,
-        visitDate: fecha,
-        motivo,
-        anamnesis,
-        alergias,
-        medicamentos,
-        antecedentesPersonales,
-        antecedentesFamiliares,
-        examenFisico,
-        signosVitales: vitales,
-        tratamiento,
-        notas,
-        diagnoses: diagnosticos.map((d, i) => ({
-          cie10CodeId: d.id ?? null,
-          code: d.code,
-          description: d.description,
-          isPrimary: i === 0,
-        })),
-      });
+        ...(appointment?.id ? { appointmentId: appointment.id } : {}),
+        visitDate: fecha ? new Date(fecha).toISOString() : new Date().toISOString(),
+        ...(motivo.trim() ? { reason: motivo.trim() } : {}),
+        ...(anamnesis.trim() ? { anamnesis: anamnesis.trim() } : {}),
+        ...(alergias.trim() ? { allergies: alergias.trim() } : {}),
+        ...(medicamentos.trim() ? { medications: medicamentos.trim() } : {}),
+        ...(antecedentesPersonales.trim() ? { personalHistory: antecedentesPersonales.trim() } : {}),
+        ...(antecedentesFamiliares.trim() ? { familyHistory: antecedentesFamiliares.trim() } : {}),
+        ...(examenFisico.trim() ? { physicalExam: examenFisico.trim() } : {}),
+        ...(Object.keys(vitales).length > 0 ? { vitalSigns: vitales } : {}),
+        ...(tratamiento.trim() ? { treatment: tratamiento.trim() } : {}),
+        ...(notas.trim() ? { notes: notas.trim() } : {}),
+        ...(completeConsultation && appointment?.id ? { completeConsultation: true } : {}),
+      };
+
+      if (diagnosticos.length > 0) {
+        const valid = diagnosticos
+          .filter((d) => d.id)
+          .map((d, i) => ({
+            cie10CodeId: d.id!,
+            isPrimary: i === 0,
+          }));
+        if (valid.length > 0) {
+          payload.diagnoses = valid;
+        }
+      }
+
+      await api.medicalRecords.create(payload);
+
       reset();
       onSaved();
     } catch (err) {
@@ -584,7 +648,11 @@ function NewRecordModal({
               value={appointment?.id ?? ''}
               onChange={(e) => {
                 const id = e.target.value;
-                setAppointment(appointmentOptions.find((a) => a.id === id) ?? null);
+                const match = appointmentOptions.find((a) => a.id === id) ?? null;
+                setAppointment(match);
+                if (match?.dateTime) {
+                  setFecha(new Date(match.dateTime).toISOString().slice(0, 16));
+                }
               }}
               disabled={!patient || loadingAppts}
               className={cn(inputClass, 'disabled:bg-slate-50 disabled:text-slate-400')}
@@ -592,8 +660,8 @@ function NewRecordModal({
               <option value="">— Sin cita asociada —</option>
               {appointmentOptions.map((a) => (
                 <option key={a.id} value={a.id}>
-                  {formatDate(a.scheduledAt ?? a.date ?? null, true)} ·{' '}
-                  {a.motivo ?? a.status ?? ''}
+                  {formatDate(a.dateTime ?? a.scheduledAt ?? a.date ?? null, true)} ·{' '}
+                  {a.reason ?? a.motivo ?? a.status ?? ''}
                 </option>
               ))}
             </select>
@@ -848,21 +916,35 @@ function NewRecordModal({
           <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
         )}
 
-        <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            Cancelar
-          </button>
-          <button
-            type="submit"
-            disabled={saving}
-            className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50"
-          >
-            {saving ? 'Guardando...' : 'Guardar historia'}
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
+          {appointment ? (
+            <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+              <input
+                type="checkbox"
+                checked={completeConsultation}
+                onChange={(e) => setCompleteConsultation(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+              />
+              Finalizar consulta y marcar cita como completada al guardar
+            </label>
+          ) : <div />}
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="flex items-center gap-1.5 rounded-lg bg-primary-600 px-5 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50"
+            >
+              <Check className="h-4 w-4" />
+              {saving ? 'Guardando...' : 'Guardar historia clínica'}
+            </button>
+          </div>
         </div>
       </form>
     </Modal>

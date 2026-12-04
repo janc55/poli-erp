@@ -48,15 +48,24 @@ interface MedicalRecord {
   patient?: Patient;
   patientId?: string;
   doctor?: Doctor;
+  reason?: string;
   motivo?: string;
   anamnesis?: string;
+  allergies?: string;
   alergias?: string;
+  medications?: string;
   medicamentos?: string;
+  personalHistory?: string;
   antecedentesPersonales?: string;
+  familyHistory?: string;
   antecedentesFamiliares?: string;
+  physicalExam?: string;
   examenFisico?: string;
+  vitalSigns?: Record<string, number | string> | null;
   signosVitales?: Record<string, number | string> | null;
+  treatment?: string;
   tratamiento?: string;
+  notes?: string;
   notas?: string;
   signed?: boolean;
   isSigned?: boolean;
@@ -325,11 +334,20 @@ function Field({ label, value }: { label: string; value?: string | number | null
 }
 
 function InfoTab({ record }: { record: MedicalRecord }) {
-  const sv = record.signosVitales ?? {};
+  const sv = (record.vitalSigns ?? record.signosVitales ?? {}) as Record<string, number | string>;
+  const reason = record.reason ?? record.motivo;
+  const allergies = record.allergies ?? record.alergias;
+  const medications = record.medications ?? record.medicamentos;
+  const personalHistory = record.personalHistory ?? record.antecedentesPersonales;
+  const familyHistory = record.familyHistory ?? record.antecedentesFamiliares;
+  const physicalExam = record.physicalExam ?? record.examenFisico;
+  const treatment = record.treatment ?? record.tratamiento;
+  const notes = record.notes ?? record.notas;
+
   return (
     <div className="space-y-5">
       <div className="grid gap-4 md:grid-cols-2">
-        <Field label="Motivo de consulta" value={record.motivo} />
+        <Field label="Motivo de consulta" value={reason} />
         <Field
           label="Fecha visita"
           value={formatDate(recordDate(record), true)}
@@ -337,16 +355,16 @@ function InfoTab({ record }: { record: MedicalRecord }) {
       </div>
       <Section title="Anamnesis">{record.anamnesis || '—'}</Section>
       <div className="grid gap-4 md:grid-cols-2">
-        <Section title="Alergias">{record.alergias || '—'}</Section>
-        <Section title="Medicamentos actuales">{record.medicamentos || '—'}</Section>
+        <Section title="Alergias">{allergies || '—'}</Section>
+        <Section title="Medicamentos actuales">{medications || '—'}</Section>
         <Section title="Antecedentes personales">
-          {record.antecedentesPersonales || '—'}
+          {personalHistory || '—'}
         </Section>
         <Section title="Antecedentes familiares">
-          {record.antecedentesFamiliares || '—'}
+          {familyHistory || '—'}
         </Section>
       </div>
-      <Section title="Examen físico">{record.examenFisico || '—'}</Section>
+      <Section title="Examen físico">{physicalExam || '—'}</Section>
       <div className="rounded-lg border border-slate-200 p-4">
         <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
           Signos vitales
@@ -369,8 +387,8 @@ function InfoTab({ record }: { record: MedicalRecord }) {
           <Field label="IMC" value={sv.bmi ? String(sv.bmi) : null} />
         </div>
       </div>
-      <Section title="Tratamiento">{record.tratamiento || '—'}</Section>
-      <Section title="Notas">{record.notas || '—'}</Section>
+      <Section title="Tratamiento">{treatment || '—'}</Section>
+      <Section title="Notas">{notes || '—'}</Section>
     </div>
   );
 }
@@ -549,24 +567,24 @@ function EditRecordModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [motivo, setMotivo] = useState(record.motivo ?? '');
+  const [motivo, setMotivo] = useState(record.reason ?? record.motivo ?? '');
   const [anamnesis, setAnamnesis] = useState(record.anamnesis ?? '');
-  const [alergias, setAlergias] = useState(record.alergias ?? '');
-  const [medicamentos, setMedicamentos] = useState(record.medicamentos ?? '');
-  const [examenFisico, setExamenFisico] = useState(record.examenFisico ?? '');
-  const [tratamiento, setTratamiento] = useState(record.tratamiento ?? '');
-  const [notas, setNotas] = useState(record.notas ?? '');
+  const [alergias, setAlergias] = useState(record.allergies ?? record.alergias ?? '');
+  const [medicamentos, setMedicamentos] = useState(record.medications ?? record.medicamentos ?? '');
+  const [examenFisico, setExamenFisico] = useState(record.physicalExam ?? record.examenFisico ?? '');
+  const [tratamiento, setTratamiento] = useState(record.treatment ?? record.tratamiento ?? '');
+  const [notas, setNotas] = useState(record.notes ?? record.notas ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    setMotivo(record.motivo ?? '');
+    setMotivo(record.reason ?? record.motivo ?? '');
     setAnamnesis(record.anamnesis ?? '');
-    setAlergias(record.alergias ?? '');
-    setMedicamentos(record.medicamentos ?? '');
-    setExamenFisico(record.examenFisico ?? '');
-    setTratamiento(record.tratamiento ?? '');
-    setNotas(record.notas ?? '');
+    setAlergias(record.allergies ?? record.alergias ?? '');
+    setMedicamentos(record.medications ?? record.medicamentos ?? '');
+    setExamenFisico(record.physicalExam ?? record.examenFisico ?? '');
+    setTratamiento(record.treatment ?? record.tratamiento ?? '');
+    setNotas(record.notes ?? record.notas ?? '');
   }, [record]);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -575,13 +593,13 @@ function EditRecordModal({
     setError('');
     try {
       await api.medicalRecords.update(record.id, {
-        motivo,
+        reason: motivo,
         anamnesis,
-        alergias,
-        medicamentos,
-        examenFisico,
-        tratamiento,
-        notas,
+        allergies: alergias,
+        medications: medicamentos,
+        physicalExam: examenFisico,
+        treatment: tratamiento,
+        notes: notas,
         changeReason: 'Edición rápida',
       });
       onSaved();

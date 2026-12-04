@@ -5,18 +5,26 @@ import Link from 'next/link';
 import { Phone, RefreshCw, Building2, Maximize2 } from 'lucide-react';
 import { api } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
-import { statusColor, calculateAge } from '@/lib/format';
+import { statusColor, statusLabel, calculateAge } from '@/lib/format';
+import { useAuth } from '@/hooks/useAuth';
 
 interface QueueItem {
   id: string;
   queueNumber?: number;
+  turnNumber?: number;
   turn?: number;
   status?: string;
   patient?: { id: string; firstName?: string; lastName?: string; fullName?: string; birthDate?: string };
   doctor?: { id: string; firstName?: string; lastName?: string; fullName?: string };
   specialty?: { id: string; name?: string };
+  appointment?: {
+    patient?: { id: string; firstName?: string; lastName?: string; fullName?: string; birthDate?: string };
+    doctor?: { id: string; firstName?: string; lastName?: string; fullName?: string };
+    specialty?: { id: string; name?: string };
+  };
   waitingSince?: string;
   arrivedAt?: string;
+  checkedInAt?: string;
 }
 
 interface Room {
@@ -40,16 +48,32 @@ function nameOf(p?: { firstName?: string; lastName?: string; fullName?: string }
 }
 
 function extractList(data: unknown): QueueItem[] {
-  if (Array.isArray(data)) return data as QueueItem[];
-  if (data && typeof data === 'object') {
+  let raw: any[] = [];
+  if (Array.isArray(data)) raw = data;
+  else if (data && typeof data === 'object') {
     const obj = data as Record<string, unknown>;
-    if (Array.isArray(obj.items)) return obj.items as QueueItem[];
-    if (Array.isArray(obj.data)) return obj.data as QueueItem[];
+    if (Array.isArray(obj.items)) raw = obj.items;
+    else if (Array.isArray(obj.data)) raw = obj.data;
   }
-  return [];
+  return raw.map((item) => {
+    const apt = item.appointment;
+    return {
+      id: item.id,
+      turnNumber: item.turnNumber ?? item.queueNumber ?? item.turn,
+      queueNumber: item.turnNumber ?? item.queueNumber ?? item.turn,
+      turn: item.turnNumber ?? item.queueNumber ?? item.turn,
+      status: item.status,
+      patient: item.patient ?? apt?.patient,
+      doctor: item.doctor ?? apt?.doctor,
+      specialty: item.specialty ?? apt?.specialty,
+      waitingSince: item.checkedInAt ?? item.waitingSince ?? item.arrivedAt,
+      arrivedAt: item.checkedInAt ?? item.arrivedAt,
+    };
+  });
 }
 
 export default function QueueLivePage() {
+  const { user } = useAuth();
   const [items, setItems] = useState<QueueItem[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [changed, setChanged] = useState<Record<string, boolean>>({});
@@ -153,6 +177,18 @@ export default function QueueLivePage() {
     else void el.requestFullscreen?.();
   }
 
+  if (user?.role === 'DOCTOR') {
+    return (
+      <div className="rounded-xl border border-amber-200 bg-amber-50 p-8 text-center">
+        <h2 className="text-lg font-semibold text-amber-900">Acceso no disponible</h2>
+        <p className="mt-1 text-sm text-amber-700">El módulo de Cola OPD está destinado únicamente a Recepción y Administración. Consulta tus citas asignadas en el módulo de Citas.</p>
+        <Link href="/appointments" className="mt-4 inline-block rounded-lg bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-700">
+          Ir a mis Citas
+        </Link>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -226,7 +262,7 @@ export default function QueueLivePage() {
                           )}
                           {it.status && (
                             <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', statusColor(it.status))}>
-                              {it.status}
+                              {statusLabel(it.status)}
                             </span>
                           )}
                         </div>

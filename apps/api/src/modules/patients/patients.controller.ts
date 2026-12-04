@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Param,
   Patch,
@@ -42,6 +43,9 @@ export class PatientsController {
   @Post()
   @RequirePermissions('patients:write')
   create(@CurrentUser() user: AuthUser, @Body() dto: CreatePatientDto) {
+    if (user.role === 'DOCTOR') {
+      throw new ForbiddenException('Los doctores no tienen permiso para registrar nuevos pacientes.');
+    }
     return this.service.create(user.clinicId, dto);
   }
 

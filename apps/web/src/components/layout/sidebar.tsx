@@ -81,7 +81,9 @@ export function Sidebar() {
               {section.title}
             </p>
             <div className="space-y-1">
-              {section.items.map(({ href, label, icon: Icon }) => {
+              {section.items
+                .filter((item) => !(user?.role === 'DOCTOR' && item.href === '/queue'))
+                .map(({ href, label, icon: Icon }) => {
                 const isActive =
                   pathname === href || pathname.startsWith(href + '/');
                 return (

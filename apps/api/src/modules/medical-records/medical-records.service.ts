@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { AppointmentStatus } from '@poli-erp/database';
+import { AppointmentStatus, QueueStatus } from '@poli-erp/database';
 import { PrismaService } from '../../shared/prisma/prisma.service';
 import { AuditService } from '../../shared/audit/audit.service';
 import {
@@ -100,6 +100,16 @@ export class MedicalRecordsService {
     });
     if (!patient) throw new NotFoundException('Paciente no encontrado');
 
+    // Si ya existe una historia clínica para esta cita, actualizarla en lugar de duplicarla
+    if (dto.appointmentId) {
+      const existingRecord = await this.prisma.medicalRecord.findFirst({
+        where: { appointmentId: dto.appointmentId, clinicId },
+      });
+      if (existingRecord) {
+        return this.update(clinicId, doctorId, existingRecord.id, dto as UpdateMedicalRecordDto);
+      }
+    }
+
     const record = await this.prisma.medicalRecord.create({
       data: {
         clinicId,
@@ -132,11 +142,15 @@ export class MedicalRecordsService {
       },
     });
 
-    // Si hay appointmentId, marcar la cita como completada
-    if (dto.appointmentId) {
+    // Si se solicita finalizar la consulta, marcar la cita como COMPLETED y la cola como DONE
+    if (dto.completeConsultation && dto.appointmentId) {
       await this.prisma.appointment.update({
         where: { id: dto.appointmentId },
         data: { status: AppointmentStatus.COMPLETED },
+      });
+      await this.prisma.queueEntry.updateMany({
+        where: { appointmentId: dto.appointmentId },
+        data: { status: QueueStatus.DONE, completedAt: new Date() },
       });
     }
 

@@ -1,5 +1,6 @@
 import {
   IsArray,
+  IsBoolean,
   IsDateString,
   IsEnum,
   IsObject,
@@ -123,6 +124,11 @@ export class CreateMedicalRecordDto {
   @ValidateNested({ each: true })
   @Type(() => Cie10DiagnosisDto)
   diagnoses?: Cie10DiagnosisDto[];
+
+  @ApiPropertyOptional({ description: 'Si es true, marca la cita como COMPLETED y el turno como DONE' })
+  @IsOptional()
+  @IsBoolean()
+  completeConsultation?: boolean;
 }
 
 export class UpdateMedicalRecordDto {

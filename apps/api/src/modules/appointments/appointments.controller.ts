@@ -28,7 +28,7 @@ export class AppointmentsController {
   @Get()
   @RequirePermissions('appointments:read')
   findAll(@CurrentUser() user: AuthUser, @Query() query: PaginationQueryDto) {
-    return this.service.findAll(user.clinicId, query);
+    return this.service.findAll(user.clinicId, query, user);
   }
 
   @Get('availability')
@@ -44,13 +44,13 @@ export class AppointmentsController {
   @Get('waiting-list')
   @RequirePermissions('appointments:read')
   waitingList(@CurrentUser() user: AuthUser) {
-    return this.service.getWaitingList(user.clinicId);
+    return this.service.getWaitingList(user.clinicId, user);
   }
 
   @Get('today')
   @RequirePermissions('appointments:read')
   today(@CurrentUser() user: AuthUser) {
-    return this.service.getToday(user.clinicId);
+    return this.service.getToday(user.clinicId, user);
   }
 
   @Get('doctor/:doctorId')
