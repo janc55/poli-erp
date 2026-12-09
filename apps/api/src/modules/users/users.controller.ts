@@ -52,7 +52,7 @@ export class UsersController {
   @Post()
   @RequirePermissions('users:write')
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateUserDto) {
-    return this.service.create(user.clinicId, user.id, dto);
+    return this.service.create(user.clinicId, user, dto);
   }
 
   @Put(':id')
@@ -62,19 +62,19 @@ export class UsersController {
     @Param('id') id: string,
     @Body() dto: UpdateUserDto,
   ) {
-    return this.service.update(user.clinicId, user.id, id, dto);
+    return this.service.update(user.clinicId, user, id, dto);
   }
 
   @Patch(':id/deactivate')
   @RequirePermissions('users:write')
   deactivate(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.service.deactivate(user.clinicId, user.id, id);
+    return this.service.deactivate(user.clinicId, user, id);
   }
 
   @Patch(':id/activate')
   @RequirePermissions('users:write')
   activate(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.service.activate(user.clinicId, user.id, id);
+    return this.service.activate(user.clinicId, user, id);
   }
 
   @Post(':id/specialties')
@@ -84,7 +84,7 @@ export class UsersController {
     @Param('id') id: string,
     @Body() dto: AssignSpecialtiesDto,
   ) {
-    return this.service.setSpecialties(user.clinicId, user.id, id, dto.specialtyIds);
+    return this.service.setSpecialties(user.clinicId, user, id, dto.specialtyIds);
   }
 
   @Post(':id/schedules')
@@ -94,6 +94,6 @@ export class UsersController {
     @Param('id') id: string,
     @Body() dto: SetSchedulesDto,
   ) {
-    return this.service.setSchedules(user.clinicId, user.id, id, dto.schedules);
+    return this.service.setSchedules(user.clinicId, user, id, dto.schedules);
   }
 }

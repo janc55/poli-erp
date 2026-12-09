@@ -171,7 +171,7 @@ export default function ServiceOrdersPage() {
           <Input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Buscar por número, paciente o DNI..."
+            placeholder="Buscar por número, paciente o CI..."
             className="pl-9"
           />
         </div>

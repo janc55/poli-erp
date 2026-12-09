@@ -369,7 +369,7 @@ function InfoTab({ patient }: { patient: Patient }) {
       rows: [
         ['Nombres', patient.firstName],
         ['Apellidos', patient.lastName],
-        ['DNI', patient.dni],
+        ['CI', patient.dni],
         ['Fecha de nacimiento', formatDate(patient.birthDate)],
         ['Edad',
           patient.birthDate ? `${calculateAge(patient.birthDate)} años` : '—',

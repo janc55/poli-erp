@@ -54,4 +54,10 @@ export class SpecialtiesController {
   deactivate(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.service.deactivate(user.clinicId, user.id, id);
   }
+
+  @Patch(':id/activate')
+  @RequirePermissions('specialties:write')
+  activate(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.service.activate(user.clinicId, user.id, id);
+  }
 }

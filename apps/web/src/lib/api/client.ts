@@ -309,6 +309,20 @@ export const api = {
         `/service-catalog${params ? '?' + new URLSearchParams(params as Record<string, string>).toString() : ''}`,
       ),
     get: (id: string) => rawRequest<ApiResponse<unknown>>(`/service-catalog/${id}`),
+    create: (data: unknown) =>
+      rawRequest<ApiResponse<unknown>>('/service-catalog', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    update: (id: string, data: unknown) =>
+      rawRequest<ApiResponse<unknown>>(`/service-catalog/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+    deactivate: (id: string) =>
+      rawRequest(`/service-catalog/${id}/deactivate`, { method: 'PATCH' }),
+    activate: (id: string) =>
+      rawRequest(`/service-catalog/${id}/activate`, { method: 'PATCH' }),
   },
 
   // Service orders
@@ -443,24 +457,45 @@ export const api = {
 
   // Specialties
   specialties: {
-    list: () => rawRequest<ApiResponse<SpecialtySummary[]>>('/specialties'),
+    list: (params?: Record<string, string | number>) =>
+      rawRequest<ApiResponse<SpecialtySummary[]>>(
+        `/specialties${params ? '?' + new URLSearchParams(params as Record<string, string>).toString() : ''}`,
+      ),
     create: (data: unknown) =>
       rawRequest('/specialties', { method: 'POST', body: JSON.stringify(data) }),
     update: (id: string, data: unknown) =>
       rawRequest(`/specialties/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
     deactivate: (id: string) =>
       rawRequest(`/specialties/${id}/deactivate`, { method: 'PATCH' }),
+    activate: (id: string) =>
+      rawRequest(`/specialties/${id}/activate`, { method: 'PATCH' }),
   },
 
   // Rooms
   rooms: {
-    list: () => rawRequest<ApiResponse<RoomSummary[]>>('/rooms'),
+    list: (params?: Record<string, string | number>) =>
+      rawRequest<ApiResponse<RoomSummary[]>>(
+        `/rooms${params ? '?' + new URLSearchParams(params as Record<string, string>).toString() : ''}`,
+      ),
     create: (data: unknown) =>
       rawRequest('/rooms', { method: 'POST', body: JSON.stringify(data) }),
     update: (id: string, data: unknown) =>
       rawRequest(`/rooms/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
     deactivate: (id: string) =>
       rawRequest(`/rooms/${id}/deactivate`, { method: 'PATCH' }),
+    activate: (id: string) =>
+      rawRequest(`/rooms/${id}/activate`, { method: 'PATCH' }),
+  },
+
+  // Roles y permisos
+  roles: {
+    list: () => rawRequest<ApiResponse<unknown[]>>('/roles'),
+    permissions: () => rawRequest<ApiResponse<unknown[]>>('/permissions'),
+    updatePermissions: (role: string, permissionCodes: string[]) =>
+      rawRequest<ApiResponse<unknown>>(`/roles/${role}/permissions`, {
+        method: 'PUT',
+        body: JSON.stringify({ permissionCodes }),
+      }),
   },
 
   // CIE-10

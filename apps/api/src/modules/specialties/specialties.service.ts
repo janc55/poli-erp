@@ -121,4 +121,21 @@ export class SpecialtiesService {
     });
     return { success: true, message: 'Especialidad desactivada' };
   }
+
+  async activate(clinicId: string, actorId: string, id: string) {
+    const existing = await this.findOne(clinicId, id);
+    const updated = await this.prisma.specialty.update({
+      where: { id },
+      data: { isActive: true },
+    });
+    await this.audit.log({
+      userId: actorId,
+      action: 'UPDATE',
+      entity: 'Specialty',
+      entityId: id,
+      oldData: existing.data,
+      newData: updated,
+    });
+    return { success: true, data: updated };
+  }
 }

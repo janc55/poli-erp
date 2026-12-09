@@ -97,7 +97,7 @@ export class PatientsService {
       where: { clinicId, dni: dto.dni },
     });
     if (existing) {
-      throw new ConflictException(`Ya existe un paciente con DNI ${dto.dni}`);
+      throw new ConflictException(`Ya existe un paciente con CI ${dto.dni}`);
     }
     const patient = await this.prisma.patient.create({
       data: {

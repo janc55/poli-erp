@@ -537,7 +537,7 @@ export class PdfService {
               value: `${order.patient.firstName} ${order.patient.lastName}`,
               span: 2,
             },
-            { label: 'CI/DNI', value: order.patient.dni ?? '—' },
+            { label: 'CI', value: order.patient.dni ?? '—' },
             { label: 'Teléfono', value: order.patient.phone ?? '—' },
             {
               label: 'Nacimiento',
@@ -1422,7 +1422,7 @@ export class PdfService {
     },
   ) {
     this.kv(doc, 'Paciente', `${patient.firstName} ${patient.lastName}`, true);
-    if (patient.dni) this.kv(doc, 'CI/DNI', patient.dni);
+    if (patient.dni) this.kv(doc, 'CI', patient.dni);
     if (patient.birthDate) {
       this.kv(doc, 'Fecha de nacimiento', this.shortDate(patient.birthDate));
     }

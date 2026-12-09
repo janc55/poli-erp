@@ -16,9 +16,12 @@ export class ServiceCatalogService {
     const limit = query.limit ?? 50;
     const skip = (page - 1) * limit;
 
+    const status = query.status;
     const where = {
       clinicId,
-      isActive: true,
+      ...(status === 'all'
+        ? {}
+        : { isActive: status === 'inactive' ? false : true }),
       ...(query.search && {
         OR: [
           { code: { contains: query.search, mode: 'insensitive' as const } },
@@ -107,5 +110,21 @@ export class ServiceCatalogService {
       entityId: id,
     });
     return { success: true, message: 'Servicio desactivado' };
+  }
+
+  async activate(clinicId: string, actorId: string, id: string) {
+    await this.findOne(clinicId, id);
+    const updated = await this.prisma.serviceCatalogItem.update({
+      where: { id },
+      data: { isActive: true },
+    });
+    await this.audit.log({
+      userId: actorId,
+      action: 'UPDATE',
+      entity: 'ServiceCatalogItem',
+      entityId: id,
+      newData: updated,
+    });
+    return { success: true, data: updated };
   }
 }

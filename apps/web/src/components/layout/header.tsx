@@ -75,7 +75,7 @@ export function Header() {
             onChange={(event) => setQuery(event.target.value)}
             onFocus={() => query.trim().length >= 2 && setSearchOpen(true)}
             onBlur={() => setTimeout(() => setSearchOpen(false), 150)}
-            placeholder="Buscar paciente por nombre o DNI..."
+            placeholder="Buscar paciente por nombre o CI..."
             aria-label="Buscar paciente"
             className="w-72 rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100 dark:border-slate-700 dark:bg-[#26272B] dark:text-white sm:w-80"
           />

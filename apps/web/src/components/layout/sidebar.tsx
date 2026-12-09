@@ -18,6 +18,7 @@ import {
   Receipt,
   Banknote,
   Calculator,
+  ShieldCheck,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
@@ -97,6 +98,12 @@ const sections: NavSection[] = [
         label: 'Inventario',
         icon: Package,
         roles: ['SUPER_ADMIN', 'ADMIN', 'PHARMACY', 'NURSE'],
+      },
+      {
+        href: '/admin',
+        label: 'Administración',
+        icon: ShieldCheck,
+        roles: ['SUPER_ADMIN', 'ADMIN'],
       },
       {
         href: '/users',

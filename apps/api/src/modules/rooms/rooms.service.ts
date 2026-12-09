@@ -122,4 +122,21 @@ export class RoomsService {
     });
     return { success: true, message: 'Consultorio desactivado' };
   }
+
+  async activate(clinicId: string, actorId: string, id: string) {
+    const existing = await this.findOne(clinicId, id);
+    const updated = await this.prisma.consultationRoom.update({
+      where: { id },
+      data: { isActive: true },
+    });
+    await this.audit.log({
+      userId: actorId,
+      action: 'UPDATE',
+      entity: 'ConsultationRoom',
+      entityId: id,
+      oldData: existing.data,
+      newData: updated,
+    });
+    return { success: true, data: updated };
+  }
 }

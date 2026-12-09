@@ -1,6 +1,13 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../../shared/prisma/prisma.service';
 import { AuditService } from '../../shared/audit/audit.service';
+import type { AuthUser } from '../../shared/decorators/current-user.decorator';
 import {
   CreateUserDto,
   DoctorScheduleDto,
@@ -101,11 +108,45 @@ export class UsersService {
     return { success: true, data: safe };
   }
 
-  async create(clinicId: string, actorId: string, dto: CreateUserDto) {
+  private assertCanAssignRole(actor: AuthUser, role?: Role) {
+    if (role === Role.SUPER_ADMIN && actor.role !== Role.SUPER_ADMIN) {
+      throw new ForbiddenException(
+        'Solo un Super Admin puede asignar el rol de Super Admin',
+      );
+    }
+  }
+
+  private assertCanManageTarget(actor: AuthUser, targetRole: Role) {
+    if (targetRole === Role.SUPER_ADMIN && actor.role !== Role.SUPER_ADMIN) {
+      throw new ForbiddenException(
+        'Solo un Super Admin puede administrar a otro Super Admin',
+      );
+    }
+  }
+
+  private async ensureSuperAdminRemains(clinicId: string, excludeId: string) {
+    const remaining = await this.prisma.user.count({
+      where: {
+        clinicId,
+        role: Role.SUPER_ADMIN,
+        isActive: true,
+        deletedAt: null,
+        NOT: { id: excludeId },
+      },
+    });
+    if (remaining === 0) {
+      throw new BadRequestException(
+        'Debe quedar al menos un Super Admin activo en el sistema',
+      );
+    }
+  }
+
+  async create(clinicId: string, actor: AuthUser, dto: CreateUserDto) {
+    this.assertCanAssignRole(actor, dto.role);
     const existing = await this.prisma.user.findFirst({
       where: { OR: [{ email: dto.email }, { dni: dto.dni }] },
     });
-    if (existing) throw new ConflictException('Email o DNI ya registrados');
+    if (existing) throw new ConflictException('Email o CI ya registrados');
 
     const hash = await bcrypt.hash(dto.password, 12);
 
@@ -146,7 +187,7 @@ export class UsersService {
 
     const { password: _, ...safe } = user;
     await this.audit.log({
-      userId: actorId,
+      userId: actor.id,
       action: 'CREATE',
       entity: 'User',
       entityId: user.id,
@@ -155,15 +196,52 @@ export class UsersService {
     return { success: true, data: safe };
   }
 
-  async update(clinicId: string, actorId: string, id: string, dto: UpdateUserDto) {
+  async update(clinicId: string, actor: AuthUser, id: string, dto: UpdateUserDto) {
     const existing = await this.findOne(clinicId, id);
+    const target = existing.data;
+
+    this.assertCanManageTarget(actor, target.role);
+    this.assertCanAssignRole(actor, dto.role);
+
+    if (id === actor.id && dto.role && dto.role !== target.role) {
+      throw new BadRequestException('No puedes cambiar tu propio rol');
+    }
+
+    if (
+      target.role === Role.SUPER_ADMIN &&
+      dto.role &&
+      dto.role !== Role.SUPER_ADMIN
+    ) {
+      await this.ensureSuperAdminRemains(clinicId, id);
+    }
+
+    if (dto.email || dto.dni) {
+      const duplicate = await this.prisma.user.findFirst({
+        where: {
+          NOT: { id },
+          OR: [
+            ...(dto.email ? [{ email: dto.email }] : []),
+            ...(dto.dni ? [{ dni: dto.dni }] : []),
+          ],
+        },
+      });
+      if (duplicate) throw new ConflictException('Email o CI ya registrados');
+    }
+
+    const password = dto.password
+      ? await bcrypt.hash(dto.password, 12)
+      : undefined;
+
     const updated = await this.prisma.user.update({
       where: { id },
       data: {
+        email: dto.email,
+        dni: dto.dni,
         firstName: dto.firstName,
         lastName: dto.lastName,
         phone: dto.phone,
         role: dto.role,
+        ...(password ? { password } : {}),
         profile: {
           upsert: {
             create: {
@@ -183,29 +261,36 @@ export class UsersService {
     });
 
     if (dto.specialtyIds) {
-      await this.setSpecialties(clinicId, actorId, id, dto.specialtyIds);
+      await this.setSpecialties(clinicId, actor, id, dto.specialtyIds);
     }
 
     const { password: _, ...safe } = updated;
     await this.audit.log({
-      userId: actorId,
+      userId: actor.id,
       action: 'UPDATE',
       entity: 'User',
       entityId: id,
-      oldData: existing.data,
+      oldData: target,
       newData: safe,
     });
     return { success: true, data: safe };
   }
 
-  async deactivate(clinicId: string, actorId: string, id: string) {
+  async deactivate(clinicId: string, actor: AuthUser, id: string) {
+    if (id === actor.id) {
+      throw new BadRequestException('No puedes desactivar tu propia cuenta');
+    }
     const existing = await this.findOne(clinicId, id);
+    this.assertCanManageTarget(actor, existing.data.role);
+    if (existing.data.role === Role.SUPER_ADMIN) {
+      await this.ensureSuperAdminRemains(clinicId, id);
+    }
     await this.prisma.user.update({
       where: { id },
       data: { isActive: false, deletedAt: new Date() },
     });
     await this.audit.log({
-      userId: actorId,
+      userId: actor.id,
       action: 'DEACTIVATE',
       entity: 'User',
       entityId: id,
@@ -214,13 +299,15 @@ export class UsersService {
     return { success: true, message: 'Usuario desactivado' };
   }
 
-  async activate(clinicId: string, actorId: string, id: string) {
+  async activate(clinicId: string, actor: AuthUser, id: string) {
+    const existing = await this.findOne(clinicId, id);
+    this.assertCanManageTarget(actor, existing.data.role);
     const updated = await this.prisma.user.update({
       where: { id, clinicId },
       data: { isActive: true, deletedAt: null },
     });
     await this.audit.log({
-      userId: actorId,
+      userId: actor.id,
       action: 'UPDATE',
       entity: 'User',
       entityId: id,
@@ -229,8 +316,14 @@ export class UsersService {
     return { success: true, data: { id: updated.id, isActive: updated.isActive } };
   }
 
-  async setSpecialties(clinicId: string, actorId: string, userId: string, specialtyIds: string[]) {
+  async setSpecialties(
+    clinicId: string,
+    actor: AuthUser,
+    userId: string,
+    specialtyIds: string[],
+  ) {
     const user = await this.findOne(clinicId, userId);
+    this.assertCanManageTarget(actor, user.data.role);
     await this.prisma.doctorSpecialty.deleteMany({ where: { doctorId: userId } });
     if (specialtyIds.length) {
       await this.prisma.doctorSpecialty.createMany({
@@ -238,7 +331,7 @@ export class UsersService {
       });
     }
     await this.audit.log({
-      userId: actorId,
+      userId: actor.id,
       action: 'UPDATE',
       entity: 'User.specialties',
       entityId: userId,
@@ -248,8 +341,14 @@ export class UsersService {
     return { success: true, data: { specialtyIds } };
   }
 
-  async setSchedules(clinicId: string, actorId: string, userId: string, schedules: DoctorScheduleDto[]) {
+  async setSchedules(
+    clinicId: string,
+    actor: AuthUser,
+    userId: string,
+    schedules: DoctorScheduleDto[],
+  ) {
     const user = await this.findOne(clinicId, userId);
+    this.assertCanManageTarget(actor, user.data.role);
     await this.prisma.doctorSchedule.deleteMany({ where: { doctorId: userId } });
     if (schedules.length) {
       await this.prisma.doctorSchedule.createMany({
@@ -263,7 +362,7 @@ export class UsersService {
       });
     }
     await this.audit.log({
-      userId: actorId,
+      userId: actor.id,
       action: 'UPDATE',
       entity: 'User.schedules',
       entityId: userId,

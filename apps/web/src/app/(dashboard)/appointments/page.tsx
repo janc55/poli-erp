@@ -51,6 +51,8 @@ interface Doctor {
   firstName?: string;
   lastName?: string;
   fullName?: string;
+  role?: string;
+  doctorSpecialties?: Array<{ specialty?: { id: string; name: string } | null }>;
 }
 interface Specialty { id: string; name: string }
 interface Room { id: string; name?: string; number?: string }
@@ -63,9 +65,20 @@ function patientName(a: Appointment): string {
 }
 function doctorName(a: Appointment | { doctor?: Doctor }): string {
   const d = (a as Appointment).doctor;
-  if (!d) return '—';
+  if (!d) return '-';
   if (d.fullName) return d.fullName;
-  return `${d.firstName ?? ''} ${d.lastName ?? ''}`.trim() || '—';
+  return `${d.firstName ?? ''} ${d.lastName ?? ''}`.trim() || '-';
+}
+function doctorSpecialtyList(doctor?: Doctor): Array<{ id: string; name: string }> {
+  if (!doctor?.doctorSpecialties) return [];
+  return doctor.doctorSpecialties
+    .map((entry) => entry.specialty)
+    .filter((specialty): specialty is { id: string; name: string } => Boolean(specialty));
+}
+function doctorLabel(doctor: Doctor): string {
+  const name = doctorName({ doctor });
+  const specialties = doctorSpecialtyList(doctor).map((specialty) => specialty.name);
+  return specialties.length ? `${name} · ${specialties.join(', ')}` : name;
 }
 function roomName(a: Appointment): string {
   if (!a.room) return '—';
@@ -242,9 +255,13 @@ function NewAppointmentModal({ open, onClose, onCreated }: { open: boolean; onCl
   useEffect(() => {
     if (!open) return;
     setError(null);
-    api.users.doctors().then((r) => setDoctors(Array.isArray(r.data) ? (r.data as Doctor[]) : [])).catch(() => {});
-    api.specialties.list().then((r) => setSpecialties(Array.isArray(r.data) ? (r.data as Specialty[]) : [])).catch(() => {});
-    api.rooms.list().then((r) => setRooms(Array.isArray(r.data) ? (r.data as Room[]) : [])).catch(() => {});
+    api.users.doctors().then((r) => setDoctors(
+      Array.isArray(r.data)
+        ? (r.data as Doctor[]).filter((doctor) => !doctor.role || doctor.role === 'DOCTOR')
+        : [],
+    )).catch(() => {});
+    api.specialties.list({ limit: 100 }).then((r) => setSpecialties(Array.isArray(r.data) ? (r.data as Specialty[]) : [])).catch(() => {});
+    api.rooms.list({ limit: 100 }).then((r) => setRooms(Array.isArray(r.data) ? (r.data as Room[]) : [])).catch(() => {});
   }, [open]);
 
   async function submit(e: React.FormEvent) {
@@ -275,6 +292,12 @@ function NewAppointmentModal({ open, onClose, onCreated }: { open: boolean; onCl
     }
   }
 
+  const selectedDoctor = doctors.find((doctor) => doctor.id === doctorId);
+  const selectedDoctorSpecialties = doctorSpecialtyList(selectedDoctor);
+  const specialtyOptions = selectedDoctorSpecialties.length
+    ? selectedDoctorSpecialties
+    : specialties;
+
   return (
     <Modal open={open} onClose={onClose} title="Nueva cita" size="lg">
       <form onSubmit={submit} className="space-y-4">
@@ -287,12 +310,18 @@ function NewAppointmentModal({ open, onClose, onCreated }: { open: boolean; onCl
             <label className="mb-1 block text-sm font-medium text-slate-700">Doctor *</label>
             <select
               value={doctorId}
-              onChange={(e) => setDoctorId(e.target.value)}
+              onChange={(e) => {
+                const nextDoctorId = e.target.value;
+                setDoctorId(nextDoctorId);
+                const nextDoctor = doctors.find((doctor) => doctor.id === nextDoctorId);
+                const nextSpecialties = doctorSpecialtyList(nextDoctor);
+                setSpecialtyId(nextSpecialties[0]?.id ?? '');
+              }}
               className="rounded-lg border border-slate-300 px-3 py-2 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100 w-full"
             >
               <option value="">Seleccionar...</option>
               {doctors.map((d) => (
-                <option key={d.id} value={d.id}>{doctorName({ doctor: d })}</option>
+                <option key={d.id} value={d.id}>{doctorLabel(d)}</option>
               ))}
             </select>
           </div>
@@ -304,10 +333,15 @@ function NewAppointmentModal({ open, onClose, onCreated }: { open: boolean; onCl
               className="rounded-lg border border-slate-300 px-3 py-2 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100 w-full"
             >
               <option value="">Seleccionar...</option>
-              {specialties.map((s) => (
+              {specialtyOptions.map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
               ))}
             </select>
+            {doctorId && selectedDoctorSpecialties.length === 0 ? (
+              <p className="mt-1 text-xs text-amber-600">
+                Este médico no tiene especialidades asignadas. Edítalo en Usuarios.
+              </p>
+            ) : null}
           </div>
         </div>
         <div className="grid grid-cols-2 gap-4">

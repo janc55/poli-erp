@@ -126,7 +126,7 @@ export default function PatientsPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <input
           type="search"
-          placeholder="Buscar por DNI o nombre..."
+          placeholder="Buscar por CI o nombre..."
           value={search}
           onChange={(e) => {
             setPage(1);
@@ -144,7 +144,7 @@ export default function PatientsPage() {
         <table className="min-w-full divide-y divide-slate-200 text-sm">
           <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
             <tr>
-              <th className="px-4 py-3">DNI</th>
+              <th className="px-4 py-3">CI</th>
               <th className="px-4 py-3">Nombre</th>
               <th className="px-4 py-3">Teléfono</th>
               <th className="px-4 py-3">Género</th>
@@ -264,7 +264,7 @@ function PatientModal({
     setError(null);
 
     if (!form.dni.trim() || !form.firstName.trim() || !form.lastName.trim() || !form.birthDate) {
-      setError('DNI, nombres, apellidos y fecha de nacimiento son obligatorios.');
+      setError('CI, nombres, apellidos y fecha de nacimiento son obligatorios.');
       return;
     }
 
@@ -304,7 +304,7 @@ function PatientModal({
         <form onSubmit={onSubmit} className="space-y-4 px-6 py-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block sm:col-span-2">
-              <span className="mb-1 block text-sm font-medium text-slate-700">DNI</span>
+              <span className="mb-1 block text-sm font-medium text-slate-700">CI (Cédula de Identidad)</span>
               <input
                 type="text"
                 required

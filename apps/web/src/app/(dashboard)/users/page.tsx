@@ -1,10 +1,21 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { api } from '@/lib/api/client';
 import { useAuth } from '@/hooks/useAuth';
 import { Role } from '@poli-erp/shared';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Modal } from '@/components/ui/modal';
+import { Select } from '@/components/ui/select';
+
+interface SpecialtyRef {
+  id: string;
+  name: string;
+  code?: string;
+}
 
 interface User {
   id: string;
@@ -16,7 +27,21 @@ interface User {
   role: string;
   isActive: boolean;
   lastLogin: string | null;
-  profile?: { title?: string; licenseNumber?: string } | null;
+  profile?: { title?: string | null; licenseNumber?: string | null } | null;
+  doctorSpecialties?: Array<{ specialty?: SpecialtyRef | null }>;
+}
+
+interface UserForm {
+  email: string;
+  password: string;
+  firstName: string;
+  lastName: string;
+  dni: string;
+  phone: string;
+  role: Role;
+  title: string;
+  licenseNumber: string;
+  specialtyIds: string[];
 }
 
 const ROLE_LABELS: Record<string, string> = {
@@ -28,6 +53,7 @@ const ROLE_LABELS: Record<string, string> = {
   ACCOUNTING: 'Contable',
   PHARMACY: 'Farmacia',
   LAB: 'Laboratorio',
+  PATIENT: 'Paciente',
 };
 
 const ROLE_COLOR: Record<string, string> = {
@@ -41,23 +67,10 @@ const ROLE_COLOR: Record<string, string> = {
   LAB: 'bg-pink-100 text-pink-700',
 };
 
-interface CreateUserForm {
-  email: string;
-  password: string;
-  firstName: string;
-  lastName: string;
-  dni: string;
-  phone: string;
-  role: Role;
-}
+const ROLE_OPTIONS = Object.values(Role).filter((role) => role !== Role.PATIENT);
 
-export default function UsersPage() {
-  const { user: currentUser } = useAuth();
-  const [users, setUsers] = useState<User[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [showCreate, setShowCreate] = useState(false);
-  const [form, setForm] = useState<CreateUserForm>({
+function emptyForm(): UserForm {
+  return {
     email: '',
     password: 'User123!',
     firstName: '',
@@ -65,62 +78,158 @@ export default function UsersPage() {
     dni: '',
     phone: '',
     role: Role.RECEPTION,
-  });
+    title: '',
+    licenseNumber: '',
+    specialtyIds: [],
+  };
+}
+
+export default function UsersPage() {
+  const { user: currentUser } = useAuth();
+  const [users, setUsers] = useState<User[]>([]);
+  const [specialties, setSpecialties] = useState<SpecialtyRef[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<User | null>(null);
+  const [form, setForm] = useState<UserForm>(emptyForm);
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN';
+  const canManage = isSuperAdmin || currentUser?.role === 'ADMIN';
+
+  const availableRoles = useMemo(
+    () =>
+      ROLE_OPTIONS.filter(
+        (role) => isSuperAdmin || role !== Role.SUPER_ADMIN,
+      ),
+    [isSuperAdmin],
+  );
 
   async function load() {
     setLoading(true);
     try {
       const res = await api.users.list({ page: 1, limit: 100, search });
       setUsers((res.data ?? []) as unknown as User[]);
-    } catch (e) {
-      console.error(e);
+    } catch (err) {
+      console.error(err);
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    load();
+    void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
 
-  async function createUser(e: React.FormEvent) {
-    e.preventDefault();
+  useEffect(() => {
+    api.specialties
+      .list({ limit: 100 })
+      .then((res) => setSpecialties((res.data ?? []) as SpecialtyRef[]))
+      .catch(() => setSpecialties([]));
+  }, []);
+
+  function openCreate() {
+    setEditing(null);
+    setForm(emptyForm());
     setError('');
+    setOpen(true);
+  }
+
+  function openEdit(target: User) {
+    setEditing(target);
+    setForm({
+      email: target.email,
+      password: '',
+      firstName: target.firstName,
+      lastName: target.lastName,
+      dni: target.dni,
+      phone: target.phone ?? '',
+      role: target.role as Role,
+      title: target.profile?.title ?? '',
+      licenseNumber: target.profile?.licenseNumber ?? '',
+      specialtyIds:
+        target.doctorSpecialties
+          ?.map((entry) => entry.specialty?.id)
+          .filter((id): id is string => Boolean(id)) ?? [],
+    });
+    setError('');
+    setOpen(true);
+  }
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    setError('');
+
+    if (!editing && form.password.length < 8) {
+      setError('La contraseña debe tener al menos 8 caracteres.');
+      setSaving(false);
+      return;
+    }
+
     try {
-      await api.users.create(form);
-      setShowCreate(false);
-      setForm({
-        email: '',
-        password: 'User123!',
-        firstName: '',
-        lastName: '',
-        dni: '',
-        phone: '',
-        role: Role.RECEPTION,
-      });
+      const payload: Record<string, unknown> = {
+        email: form.email.trim(),
+        firstName: form.firstName.trim(),
+        lastName: form.lastName.trim(),
+        dni: form.dni.trim(),
+        phone: form.phone.trim() || undefined,
+        role: form.role,
+        title: form.title.trim() || undefined,
+        licenseNumber: form.licenseNumber.trim() || undefined,
+        specialtyIds: form.role === Role.DOCTOR ? form.specialtyIds : [],
+      };
+      if (form.password) payload.password = form.password;
+
+      if (editing) {
+        await api.users.update(editing.id, payload);
+      } else {
+        await api.users.create(payload);
+      }
+      setOpen(false);
+      setEditing(null);
+      setForm(emptyForm());
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error al crear');
+      setError(err instanceof Error ? err.message : 'No se pudo guardar el usuario');
+    } finally {
+      setSaving(false);
     }
   }
 
-  async function toggleActive(u: User) {
+  async function toggleActive(target: User) {
     try {
-      if (u.isActive) {
-        await api.users.deactivate(u.id);
+      if (target.isActive) {
+        await api.users.deactivate(target.id);
       } else {
-        await api.users.activate(u.id);
+        await api.users.activate(target.id);
       }
       await load();
-    } catch (e) {
-      console.error(e);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo cambiar el estado');
     }
   }
 
-  const canManage =
-    currentUser?.role === 'SUPER_ADMIN' || currentUser?.role === 'ADMIN';
+  function canEditUser(target: User) {
+    if (!canManage) return false;
+    if (target.role === 'SUPER_ADMIN' && !isSuperAdmin) return false;
+    return true;
+  }
+
+  function toggleSpecialty(id: string) {
+    setForm((current) => {
+      const exists = current.specialtyIds.includes(id);
+      return {
+        ...current,
+        specialtyIds: exists
+          ? current.specialtyIds.filter((item) => item !== id)
+          : [...current.specialtyIds, id],
+      };
+    });
+  }
 
   return (
     <div>
@@ -130,20 +239,17 @@ export default function UsersPage() {
           <p className="text-sm text-slate-500">Personal con acceso al sistema</p>
         </div>
         {canManage && (
-          <button
-            onClick={() => setShowCreate(true)}
-            className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700"
-          >
-            + Nuevo usuario
-          </button>
+          <Button onClick={openCreate}>+ Nuevo usuario</Button>
         )}
       </div>
+
+      {error && !open ? <Alert tone="error" className="mb-4">{error}</Alert> : null}
 
       <div className="mb-4">
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Buscar por nombre, email o DNI..."
+          placeholder="Buscar por nombre, email o CI..."
           className="w-full max-w-md rounded-lg border border-slate-300 px-3 py-2 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
         />
       </div>
@@ -154,9 +260,9 @@ export default function UsersPage() {
             <tr>
               <th className="px-4 py-3 text-left">Email</th>
               <th className="px-4 py-3 text-left">Nombre</th>
-              <th className="px-4 py-3 text-left">DNI</th>
+              <th className="px-4 py-3 text-left">CI</th>
               <th className="px-4 py-3 text-left">Rol</th>
-              <th className="px-4 py-3 text-left">Teléfono</th>
+              <th className="px-4 py-3 text-left">Especialidades</th>
               <th className="px-4 py-3 text-left">Estado</th>
               {canManage && <th className="px-4 py-3 text-right">Acciones</th>}
             </tr>
@@ -175,49 +281,77 @@ export default function UsersPage() {
                 </td>
               </tr>
             ) : (
-              users.map((u) => (
-                <tr key={u.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3 text-sm text-slate-700">{u.email}</td>
-                  <td className="px-4 py-3 text-sm font-medium text-slate-900">
-                    {u.firstName} {u.lastName}
-                    {u.profile?.title && (
-                      <span className="ml-2 text-xs text-slate-500">· {u.profile.title}</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-sm text-slate-700">{u.dni}</td>
-                  <td className="px-4 py-3">
-                    <span className={`rounded-full px-2 py-1 text-xs font-medium ${ROLE_COLOR[u.role] ?? 'bg-slate-100 text-slate-700'}`}>
-                      {ROLE_LABELS[u.role] ?? u.role}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-sm text-slate-700">{u.phone ?? '—'}</td>
-                  <td className="px-4 py-3">
-                    {u.isActive ? (
-                      <span className="rounded-full bg-green-100 px-2 py-1 text-xs font-medium text-green-700">
-                        Activo
-                      </span>
-                    ) : (
-                      <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-medium text-slate-600">
-                        Inactivo
-                      </span>
-                    )}
-                  </td>
-                  {canManage && (
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        onClick={() => toggleActive(u)}
-                        className={`rounded-lg px-3 py-1 text-xs font-medium ${
-                          u.isActive
-                            ? 'bg-red-50 text-red-700 hover:bg-red-100'
-                            : 'bg-green-50 text-green-700 hover:bg-green-100'
+              users.map((u) => {
+                const specialtyNames =
+                  u.doctorSpecialties
+                    ?.map((entry) => entry.specialty?.name)
+                    .filter(Boolean) ?? [];
+                return (
+                  <tr key={u.id} className="hover:bg-slate-50">
+                    <td className="px-4 py-3 text-sm text-slate-700">{u.email}</td>
+                    <td className="px-4 py-3 text-sm font-medium text-slate-900">
+                      {u.firstName} {u.lastName}
+                      {u.profile?.title && (
+                        <span className="ml-2 text-xs text-slate-500">· {u.profile.title}</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-sm text-slate-700">{u.dni}</td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`rounded-full px-2 py-1 text-xs font-medium ${
+                          ROLE_COLOR[u.role] ?? 'bg-slate-100 text-slate-700'
                         }`}
                       >
-                        {u.isActive ? 'Desactivar' : 'Activar'}
-                      </button>
+                        {ROLE_LABELS[u.role] ?? u.role}
+                      </span>
                     </td>
-                  )}
-                </tr>
-              ))
+                    <td className="px-4 py-3 text-sm">
+                      {u.role === 'DOCTOR' ? (
+                        specialtyNames.length > 0 ? (
+                          <span className="text-slate-700">{specialtyNames.join(', ')}</span>
+                        ) : (
+                          <span className="text-amber-600">Sin especialidad</span>
+                        )
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      {u.isActive ? (
+                        <span className="rounded-full bg-green-100 px-2 py-1 text-xs font-medium text-green-700">
+                          Activo
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-medium text-slate-600">
+                          Inactivo
+                        </span>
+                      )}
+                    </td>
+                    {canManage && (
+                      <td className="px-4 py-3 text-right">
+                        <div className="flex justify-end gap-2">
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={!canEditUser(u)}
+                            onClick={() => openEdit(u)}
+                          >
+                            Editar
+                          </Button>
+                          <Button
+                            variant={u.isActive ? 'danger' : 'secondary'}
+                            size="sm"
+                            disabled={u.id === currentUser?.id || !canEditUser(u)}
+                            onClick={() => toggleActive(u)}
+                          >
+                            {u.isActive ? 'Desactivar' : 'Activar'}
+                          </Button>
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>
@@ -230,97 +364,174 @@ export default function UsersPage() {
         </Link>
       </div>
 
-      {showCreate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
-            <h2 className="mb-4 text-lg font-bold text-slate-900">Nuevo usuario</h2>
-            <form onSubmit={createUser} className="space-y-3">
-              {error && (
-                <div className="rounded-lg bg-red-50 p-2 text-sm text-red-700">
-                  {error}
-                </div>
-              )}
-              <input
+      <Modal
+        open={open}
+        onClose={() => {
+          setOpen(false);
+          setEditing(null);
+        }}
+        title={editing ? 'Editar usuario' : 'Nuevo usuario'}
+        size="lg"
+      >
+        <form onSubmit={submit} className="space-y-3">
+          {error ? <Alert tone="error">{error}</Alert> : null}
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block">
+              <span className="mb-1 block text-sm font-medium text-slate-700">Email *</span>
+              <Input
                 type="email"
-                placeholder="Email"
                 required
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2"
               />
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  type="text"
-                  placeholder="Nombres"
-                  required
-                  value={form.firstName}
-                  onChange={(e) => setForm({ ...form, firstName: e.target.value })}
-                  className="rounded-lg border border-slate-300 px-3 py-2"
-                />
-                <input
-                  type="text"
-                  placeholder="Apellidos"
-                  required
-                  value={form.lastName}
-                  onChange={(e) => setForm({ ...form, lastName: e.target.value })}
-                  className="rounded-lg border border-slate-300 px-3 py-2"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  type="text"
-                  placeholder="DNI"
-                  required
-                  value={form.dni}
-                  onChange={(e) => setForm({ ...form, dni: e.target.value })}
-                  className="rounded-lg border border-slate-300 px-3 py-2"
-                />
-                <input
-                  type="text"
-                  placeholder="Teléfono"
-                  value={form.phone}
-                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                  className="rounded-lg border border-slate-300 px-3 py-2"
-                />
-              </div>
-              <select
-                value={form.role}
-                onChange={(e) => setForm({ ...form, role: e.target.value as Role })}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2"
-              >
-                <option value={Role.SUPER_ADMIN}>Super Admin</option>
-                <option value={Role.ADMIN}>Administrador</option>
-                <option value={Role.DOCTOR}>Médico</option>
-                <option value={Role.NURSE}>Enfermera</option>
-                <option value={Role.RECEPTION}>Recepción</option>
-                <option value={Role.ACCOUNTING}>Contable</option>
-                <option value={Role.PHARMACY}>Farmacia</option>
-                <option value={Role.LAB}>Laboratorio</option>
-              </select>
-              <p className="text-xs text-slate-500">
-                Contraseña inicial: <span className="font-mono">User123!</span>{' '}
-                (puede cambiarla luego)
-              </p>
-
-              <div className="mt-4 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowCreate(false)}
-                  className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700"
-                >
-                  Crear
-                </button>
-              </div>
-            </form>
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-sm font-medium text-slate-700">
+                {editing ? 'Nueva contraseña (opcional)' : 'Contraseña *'}
+              </span>
+              <Input
+                type="password"
+                required={!editing}
+                minLength={8}
+                autoComplete="new-password"
+                value={form.password}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+                placeholder={editing ? 'Dejar en blanco para mantener' : 'Mínimo 8 caracteres'}
+              />
+            </label>
           </div>
-        </div>
-      )}
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block">
+              <span className="mb-1 block text-sm font-medium text-slate-700">Nombres *</span>
+              <Input
+                required
+                value={form.firstName}
+                onChange={(e) => setForm({ ...form, firstName: e.target.value })}
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-sm font-medium text-slate-700">Apellidos *</span>
+              <Input
+                required
+                value={form.lastName}
+                onChange={(e) => setForm({ ...form, lastName: e.target.value })}
+              />
+            </label>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block">
+              <span className="mb-1 block text-sm font-medium text-slate-700">
+                CI (Cédula de Identidad) *
+              </span>
+              <Input
+                required
+                value={form.dni}
+                onChange={(e) => setForm({ ...form, dni: e.target.value })}
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-sm font-medium text-slate-700">Teléfono</span>
+              <Input
+                value={form.phone}
+                onChange={(e) => setForm({ ...form, phone: e.target.value })}
+              />
+            </label>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block">
+              <span className="mb-1 block text-sm font-medium text-slate-700">Rol *</span>
+              <Select
+                value={form.role}
+                disabled={editing?.id === currentUser?.id}
+                onChange={(e) => setForm({ ...form, role: e.target.value as Role })}
+              >
+                {availableRoles.map((role) => (
+                  <option key={role} value={role}>
+                    {ROLE_LABELS[role] ?? role}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-sm font-medium text-slate-700">
+                {form.role === Role.DOCTOR ? 'Título / especialidad principal' : 'Cargo'}
+              </span>
+              <Input
+                value={form.title}
+                onChange={(e) => setForm({ ...form, title: e.target.value })}
+                placeholder={form.role === Role.DOCTOR ? 'Médico General' : 'Opcional'}
+              />
+            </label>
+          </div>
+
+          {form.role === Role.DOCTOR || form.role === Role.NURSE ? (
+            <label className="block">
+              <span className="mb-1 block text-sm font-medium text-slate-700">
+                Matrícula / licencia
+              </span>
+              <Input
+                value={form.licenseNumber}
+                onChange={(e) => setForm({ ...form, licenseNumber: e.target.value })}
+                placeholder="Opcional"
+              />
+            </label>
+          ) : null}
+
+          {form.role === Role.DOCTOR ? (
+            <div>
+              <span className="mb-2 block text-sm font-medium text-slate-700">
+                Especialidades
+              </span>
+              {specialties.length === 0 ? (
+                <Alert tone="info">
+                  No hay especialidades registradas. Créalas en Administración → Especialidades.
+                </Alert>
+              ) : (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {specialties.map((specialty) => (
+                    <label
+                      key={specialty.id}
+                      className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={form.specialtyIds.includes(specialty.id)}
+                        onChange={() => toggleSpecialty(specialty.id)}
+                        className="h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-300"
+                      />
+                      <span>
+                        {specialty.name}
+                        {specialty.code ? (
+                          <span className="ml-1 text-xs text-slate-400">({specialty.code})</span>
+                        ) : null}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : null}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setOpen(false);
+                setEditing(null);
+              }}
+            >
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={saving}>
+              {saving ? 'Guardando…' : editing ? 'Guardar cambios' : 'Crear usuario'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }
