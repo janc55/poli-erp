@@ -4,7 +4,9 @@ Completar en el VPS/Dokploy y adjuntar evidencia (captura, comando o fecha/hora)
 
 ## 1. Infraestructura
 
-- [ ] PostgreSQL 15/16 con volumen persistente `/var/lib/postgresql/data`.
+- [ ] PostgreSQL 18 con volumen persistente montado en `/var/lib/postgresql`.
+- [ ] `SHOW data_directory;` devuelve `/var/lib/postgresql/18/docker`.
+- [ ] Persistencia verificada: recrear el contenedor de BD y confirmar que los datos siguen.
 - [ ] Red privada Docker; puerto `5432` no expuesto a Internet.
 - [ ] Backups automáticos diarios configurados en Dokploy hacia S3/B2.
 - [ ] Retención de backups: ______ días (recomendado 14–30).

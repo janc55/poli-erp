@@ -14,18 +14,29 @@ Internet (HTTPS/WSS)
                                              ├── /api/health (público)
                                              └── volumen /app/uploads
                                                     │
-                                             PostgreSQL 16 (red interna)
+                                             PostgreSQL 18 (red interna)
 ```
 
 ## 2. Servicios en Dokploy
 
 ### 2.1 PostgreSQL
 
-- Crear un servicio **Database → PostgreSQL 15/16**.
-- Volumen persistente en `/var/lib/postgresql/data`.
+- Crear un servicio **Database → PostgreSQL 18** (imagen `postgres:18-alpine`).
+- Volumen persistente en `/var/lib/postgresql`.
+  - PostgreSQL 18 cambió `PGDATA` a `/var/lib/postgresql/18/docker`, por lo que el volumen debe montarse en el **directorio padre**.
+  - **No** montar el volumen en `/var/lib/postgresql/data`: con la imagen 18 el contenedor no arranca (o, en imágenes antiguas, los datos acaban en un volumen anónimo y se pierden al recrear).
+- Verificar dentro del contenedor que la ruta es la correcta:
+
+  ```sh
+  docker exec -it <container-db> psql -U <usuario> -d poli_erp -c "SHOW data_directory;"
+  # Debe devolver: /var/lib/postgresql/18/docker
+  ```
+
 - No exponer el puerto `5432` a Internet.
 - Configurar backups diarios a S3/Backblaze B2 con retención de 14–30 días.
 - Guardar la URL interna: `postgresql://USER:PASSWORD@INTERNAL_HOST:5432/poli_erp?schema=public`.
+
+> Si ya existiera una base PostgreSQL 15/16/17, no basta con cambiar la imagen: hay que migrarla con `pg_dump`/`pg_restore` o `pg_upgrade` sobre un volumen nuevo. Para una instalación nueva (caso de UNIOR) no aplica.
 
 ### 2.2 API (`poli-erp-api`)
 
@@ -193,6 +204,8 @@ Ver `docs/OPERATIONS.md` y `docs/GO_LIVE_CHECKLIST.md`.
 ## 8. Checklist post-despliegue
 
 - [ ] `docker build` de API y Web termina sin errores.
+- [ ] PostgreSQL 18 con `data_directory = /var/lib/postgresql/18/docker`.
+- [ ] Persistencia de BD verificada tras recrear el contenedor.
 - [ ] API arranca sobre BD vacía y aplica migraciones.
 - [ ] `/api/health` devuelve `200` con `database: "up"`.
 - [ ] Login funciona contra la API sin errores CORS.

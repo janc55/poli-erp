@@ -21,6 +21,8 @@ sh scripts/backup-postgres.sh
 
 El script genera `poli-erp-<timestamp>.dump` con permisos restrictivos y aplica retención.
 
+> Requisito de versión: el cliente `pg_dump`/`pg_restore` debe ser **igual o mayor** que el servidor. Con PostgreSQL 18, ejecuta los scripts desde un entorno con cliente 18 o dentro del contenedor de la base.
+
 ### Restauración
 
 Nunca restaurar sobre producción sin ventana de mantenimiento:

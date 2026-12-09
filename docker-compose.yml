@@ -9,7 +9,7 @@
 
 services:
   postgres:
-    image: postgres:15-alpine
+    image: postgres:18-alpine
     container_name: polierp-db
     environment:
       POSTGRES_USER: polierp
@@ -18,7 +18,10 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      # PostgreSQL 18+ guarda los datos en /var/lib/postgresql/18/docker;
+      # el volumen debe montarse en el directorio padre, no en .../data.
+      # Se usa un volumen nuevo para no chocar con volúmenes creados en PG 15/16.
+      - postgres_data_v18:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U polierp -d polierp"]
       interval: 10s
@@ -77,5 +80,5 @@ services:
     restart: unless-stopped
 
 volumes:
-  postgres_data:
+  postgres_data_v18:
   api_uploads:

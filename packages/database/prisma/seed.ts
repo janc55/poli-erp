@@ -314,6 +314,17 @@ async function ensureUser(
   const passwordHash = await bcrypt.hash(data.password, 12);
   const hasProfile = !!(data.title || data.licenseNumber);
 
+  const dniOwner = await prisma.user.findUnique({
+    where: { dni: data.dni },
+    select: { email: true },
+  });
+  if (dniOwner && dniOwner.email !== data.email) {
+    throw new Error(
+      `El DNI ${data.dni} ya está asignado a ${dniOwner.email}. ` +
+        'Use una base de datos limpia o ejecute el seed con un DNI único (SUPER_ADMIN_DNI).',
+    );
+  }
+
   const user = await prisma.user.upsert({
     where: { email: data.email },
     update: {

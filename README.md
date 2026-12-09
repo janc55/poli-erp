@@ -71,7 +71,7 @@ poli-erp/
 
 - Node.js ≥ 22.12
 - pnpm ≥ 9 (`corepack enable && corepack prepare pnpm@9.15.4 --activate`)
-- PostgreSQL 15+ corriendo localmente (gestionado con pgAdmin)
+- PostgreSQL 18 corriendo localmente (compatible con 15+; gestionado con pgAdmin)
 
 ## Inicio rápido
 
