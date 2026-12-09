@@ -305,7 +305,7 @@ function NewAppointmentModal({ open, onClose, onCreated }: { open: boolean; onCl
           <label className="mb-1 block text-sm font-medium text-slate-700">Paciente *</label>
           <PatientSearch value={patientId} onChange={(id) => setPatientId(id)} />
         </div>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label className="mb-1 block text-sm font-medium text-slate-700">Doctor *</label>
             <select
@@ -344,7 +344,7 @@ function NewAppointmentModal({ open, onClose, onCreated }: { open: boolean; onCl
             ) : null}
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label className="mb-1 block text-sm font-medium text-slate-700">Consultorio</label>
             <select
@@ -368,7 +368,7 @@ function NewAppointmentModal({ open, onClose, onCreated }: { open: boolean; onCl
             />
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label className="mb-1 block text-sm font-medium text-slate-700">Duración</label>
             <select
@@ -666,21 +666,21 @@ export default function AppointmentsPage() {
   // ─── UI ───────────────────────────────────────────────────────────
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Citas</h1>
           <p className="text-sm text-slate-500">Gestión de agenda, cola OPD y consultorios</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             onClick={() => { refreshPolling(); if (tab === 'todas') fetchAll(); }}
-            className="flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
+            className="flex items-center justify-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
           >
             <RefreshCw className="h-4 w-4" /> Actualizar
           </button>
           <button
             onClick={() => setNewOpen(true)}
-            className="flex items-center gap-2 bg-primary-600 text-white hover:bg-primary-700 rounded-lg px-3 py-2 text-sm"
+            className="flex items-center justify-center gap-2 bg-primary-600 text-white hover:bg-primary-700 rounded-lg px-3 py-2 text-sm"
           >
             <Plus className="h-4 w-4" /> Nueva cita
           </button>
@@ -705,7 +705,7 @@ export default function AppointmentsPage() {
 
       {/* Tabs */}
       <div className="border-b border-slate-200">
-        <nav className="flex gap-1">
+        <nav className="flex flex-wrap gap-1">
           {([
             { k: 'hoy', l: 'Hoy' },
             { k: 'todas', l: 'Todas' },
@@ -803,12 +803,12 @@ export default function AppointmentsPage() {
               No hay pacientes en espera.
             </div>
           ) : waitingBySpecialty.map((g) => (
-            <div key={g.name} className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+            <div key={g.name} className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
               <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-5 py-3">
                 <h3 className="font-semibold text-slate-900">{g.name}</h3>
                 <span className="text-xs text-slate-500">{g.items.length} en espera</span>
               </div>
-              <table className="w-full text-sm">
+              <table className="w-full min-w-[820px] text-sm">
                 <thead className="border-b border-slate-200 bg-white text-left text-xs uppercase tracking-wide text-slate-500">
                   <tr>
                     <th className="px-5 py-2">Turno</th>
@@ -964,7 +964,7 @@ function AppointmentTable({
   }
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm">
+      <table className="w-full min-w-[820px] text-sm">
         <thead className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
           <tr>
             <th className="px-5 py-3">Hora</th>

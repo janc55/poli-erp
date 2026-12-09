@@ -123,7 +123,7 @@ export default function InventoryPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Inventario</h1>
           <p className="text-sm text-slate-500">Farmacia e inventario</p>
@@ -140,7 +140,7 @@ export default function InventoryPage() {
         </button>
       </div>
 
-      <div className="flex border-b border-slate-200">
+      <div className="flex overflow-x-auto border-b border-slate-200">
         {(
           [
             { k: 'products', l: 'Productos', icon: Package },
@@ -153,7 +153,7 @@ export default function InventoryPage() {
             key={k}
             onClick={() => setTab(k)}
             className={cn(
-              'flex items-center gap-2 border-b-2 px-4 py-2 text-sm font-medium transition-colors',
+              'flex shrink-0 items-center gap-2 border-b-2 px-4 py-2 text-sm font-medium transition-colors',
               tab === k
                 ? 'border-primary-600 text-primary-700'
                 : 'border-transparent text-slate-600 hover:text-slate-900',
@@ -214,7 +214,7 @@ function ProductsTab() {
             e.preventDefault();
             load();
           }}
-          className="flex flex-1 items-center gap-2"
+          className="flex flex-col gap-2 sm:flex-1 sm:flex-row sm:items-center"
         >
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -255,7 +255,7 @@ function ProductsTab() {
 
       <div className="rounded-xl border border-slate-200 bg-white">
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full min-w-[640px] text-sm">
             <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
               <tr>
                 <th className="px-4 py-3">Código</th>
@@ -388,11 +388,11 @@ function ProductDetailModal({
           <Field label="Activo" value={product.active ?? product.isActive ? 'Sí' : 'No'} />
         </div>
 
-        <div className="rounded-lg border border-slate-200">
+        <div className="overflow-x-auto rounded-lg border border-slate-200">
           <div className="border-b border-slate-200 px-4 py-2 text-xs font-semibold uppercase text-slate-500">
             Lotes
           </div>
-          <table className="w-full text-sm">
+          <table className="w-full min-w-[420px] text-sm">
             <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
               <tr>
                 <th className="px-3 py-2">Lote</th>
@@ -639,7 +639,7 @@ function LowStockTab() {
         </p>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="w-full min-w-[640px] text-sm">
           <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
             <tr>
               <th className="px-4 py-3">Código</th>
@@ -733,7 +733,7 @@ function ExpiringTab() {
       </div>
       <div className="rounded-xl border border-slate-200 bg-white">
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full min-w-[640px] text-sm">
             <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
               <tr>
                 <th className="px-4 py-3">Producto</th>
@@ -829,7 +829,7 @@ function SuppliersTab() {
       </div>
       <div className="rounded-xl border border-slate-200 bg-white">
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full min-w-[640px] text-sm">
             <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
               <tr>
                 <th className="px-4 py-3">Nombre</th>

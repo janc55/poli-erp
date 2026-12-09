@@ -222,7 +222,7 @@ function OperativoTab() {
           Productividad por médico
         </h2>
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200 text-sm">
+          <table className="min-w-[640px] divide-y divide-slate-200 text-sm">
             <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
               <tr>
                 <th className="px-4 py-3">Médico</th>
@@ -260,7 +260,7 @@ function OperativoTab() {
       <div className="rounded-xl border border-slate-200 bg-white p-6">
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <h2 className="text-lg font-semibold text-slate-900">Citas por rango</h2>
-          <form onSubmit={loadByDate} className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-end">
+          <form onSubmit={loadByDate} className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-end">
             <label className="text-xs font-medium text-slate-600">
               <span className="mb-1 block">Desde</span>
               <input
@@ -436,7 +436,7 @@ function FinancieroTab() {
       <div className="rounded-xl border border-slate-200 bg-white p-6">
         <h2 className="mb-4 text-lg font-semibold text-slate-900">Por método de pago</h2>
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200 text-sm">
+          <table className="min-w-[640px] divide-y divide-slate-200 text-sm">
             <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
               <tr>
                 <th className="px-4 py-3">Método</th>
@@ -583,7 +583,7 @@ function ClinicoTab() {
           Diagnósticos más frecuentes
         </h2>
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200 text-sm">
+          <table className="min-w-[640px] divide-y divide-slate-200 text-sm">
             <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
               <tr>
                 <th className="px-4 py-3">Código</th>

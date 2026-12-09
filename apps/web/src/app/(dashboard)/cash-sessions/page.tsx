@@ -163,7 +163,7 @@ export default function CashSessionsPage() {
             />
           ) : (
             <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-              <table className="w-full text-sm">
+              <table className="w-full min-w-[560px] text-sm">
                 <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
                   <tr>
                     <th className="px-4 py-3">Caja</th>
@@ -661,7 +661,7 @@ function VouchersModal({
     <>
       <Modal open onClose={onClose} title={`Vales · ${session.cashRegister?.name ?? 'Caja'}`} size="lg">
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-slate-600">
               Ingresos, egresos y devoluciones de la sesión abierta.
             </p>

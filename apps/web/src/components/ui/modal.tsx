@@ -44,12 +44,12 @@ export function Modal({ open, onClose, title, children, size = 'md' }: ModalProp
       }}
     >
       <div
-        className={cn('mt-10 w-full rounded-xl bg-white shadow-xl dark:bg-[#1F2023] dark:ring-1 dark:ring-slate-700', sizes[size])}
+        className={cn('mt-4 max-h-[calc(100dvh-2rem)] w-full overflow-y-auto rounded-xl bg-white shadow-xl dark:bg-[#1F2023] dark:ring-1 dark:ring-slate-700 sm:mt-10', sizes[size])}
         role="dialog"
         aria-modal="true"
         aria-label={title}
       >
-        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4 dark:border-slate-700">
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-4 dark:border-slate-700 dark:bg-[#1F2023] sm:px-6">
           <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">{title}</h2>
           <button
             type="button"
@@ -60,7 +60,7 @@ export function Modal({ open, onClose, title, children, size = 'md' }: ModalProp
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="px-6 py-5">{children}</div>
+        <div className="px-4 py-4 sm:px-6 sm:py-5">{children}</div>
       </div>
     </div>
   );

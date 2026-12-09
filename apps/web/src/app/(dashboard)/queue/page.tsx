@@ -236,7 +236,7 @@ export default function QueueLivePage() {
             Pantalla de turnos — {socketConnected ? 'tiempo real' : 'respaldo cada 5 s'}
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <PillStat label="En espera" value={totals.waiting} color="bg-amber-100 text-amber-700" />
           <PillStat label="En consulta" value={totals.inConsult} color="bg-purple-100 text-purple-700" />
           <PillStat label="Total" value={totals.total} color="bg-slate-100 text-slate-700" />
@@ -281,10 +281,10 @@ export default function QueueLivePage() {
                   return (
                     <li key={it.id}
                       className={cn(
-                        'flex items-center gap-4 px-6 py-4 transition-colors',
+                        'flex flex-wrap items-center gap-3 px-4 py-3 transition-colors sm:flex-nowrap sm:gap-4 sm:px-6 sm:py-4',
                         isChanged && 'animate-pulse bg-yellow-50',
                       )}>
-                      <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-primary-600 text-2xl font-bold text-white shadow">
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary-600 text-lg font-bold text-white shadow sm:h-16 sm:w-16 sm:text-2xl">
                         {it.queueNumber ?? it.turn ?? '—'}
                       </div>
                       <div className="min-w-0 flex-1">
@@ -310,7 +310,7 @@ export default function QueueLivePage() {
                       <button
                         onClick={() => call(it)}
                         disabled={busy[it.id] || it.status === 'IN_PROGRESS' || it.status === 'IN_CONSULTATION'}
-                        className="flex shrink-0 items-center gap-2 bg-primary-600 text-white hover:bg-primary-700 rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50">
+                        className="flex w-full shrink-0 items-center justify-center gap-2 bg-primary-600 text-white hover:bg-primary-700 rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50 sm:w-auto">
                         <Phone className="h-4 w-4" />
                         Llamar a consulta
                       </button>

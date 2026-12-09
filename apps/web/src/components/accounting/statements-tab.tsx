@@ -253,7 +253,7 @@ function TrialBalanceView({ data }: { data: TrialBalance | null }) {
         </span>
       </div>
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-        <table className="w-full text-sm">
+        <table className="w-full min-w-[480px] text-sm">
           <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
             <tr>
               <th className="px-4 py-3 font-semibold">Código</th>
@@ -316,7 +316,7 @@ function IncomeView({ data }: { data: IncomeStatement | null }) {
       {data.sections.map((section) => (
         <section
           key={section.key}
-          className="overflow-hidden rounded-xl border border-slate-200 bg-white"
+          className="overflow-x-auto rounded-xl border border-slate-200 bg-white"
         >
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
             <h3 className="font-semibold text-slate-900">{section.label}</h3>
@@ -327,7 +327,7 @@ function IncomeView({ data }: { data: IncomeStatement | null }) {
           {section.rows.length === 0 ? (
             <p className="px-4 py-3 text-sm text-slate-500">Sin movimientos.</p>
           ) : (
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[420px] text-sm">
               <tbody>
                 {section.rows.map((row) => (
                   <tr key={row.accountId} className="border-t border-slate-100">
@@ -373,7 +373,7 @@ function BalanceView({ data }: { data: BalanceSheet | null }) {
       {data.sections.map((section) => (
         <section
           key={section.key}
-          className="overflow-hidden rounded-xl border border-slate-200 bg-white"
+          className="overflow-x-auto rounded-xl border border-slate-200 bg-white"
         >
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
             <h3 className="font-semibold text-slate-900">{section.label}</h3>
@@ -384,7 +384,7 @@ function BalanceView({ data }: { data: BalanceSheet | null }) {
           {section.rows.length === 0 ? (
             <p className="px-4 py-3 text-sm text-slate-500">Sin saldos.</p>
           ) : (
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[420px] text-sm">
               <tbody>
                 {section.rows.map((row) => (
                   <tr key={row.accountId} className="border-t border-slate-100">
