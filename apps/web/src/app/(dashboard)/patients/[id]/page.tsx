@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -15,8 +15,13 @@ import {
   User,
   Loader2,
   FileText,
+  Paperclip,
+  Upload,
+  Download,
+  Trash2,
+  Eye,
 } from 'lucide-react';
-import { api } from '@/lib/api/client';
+import { api, uploadFile, fetchFileBlob, downloadFile } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import {
   calculateAge,
@@ -27,7 +32,7 @@ import {
 } from '@/lib/format';
 
 type Gender = 'MALE' | 'FEMALE' | 'OTHER';
-type Tab = 'info' | 'records' | 'appointments' | 'billing' | 'timeline';
+type Tab = 'info' | 'records' | 'appointments' | 'billing' | 'documents' | 'timeline';
 
 interface Patient {
   id: string;
@@ -90,6 +95,15 @@ interface Timeline {
   billings: Billing[];
 }
 
+interface PatientDocument {
+  id: string;
+  fileName: string;
+  mimeType?: string | null;
+  sizeBytes?: number | null;
+  type: string;
+  createdAt: string;
+}
+
 const GENDER_LABELS: Record<Gender, string> = {
   MALE: 'Masculino',
   FEMALE: 'Femenino',
@@ -101,6 +115,7 @@ const TABS: { id: Tab; label: string; icon: React.ComponentType<{ className?: st
   { id: 'records', label: 'Historial clínico', icon: FileText },
   { id: 'appointments', label: 'Citas', icon: CalendarDays },
   { id: 'billing', label: 'Facturación', icon: Receipt },
+  { id: 'documents', label: 'Documentos', icon: Paperclip },
   { id: 'timeline', label: 'Timeline', icon: Activity },
 ];
 
@@ -116,8 +131,10 @@ export default function PatientDetailPage() {
   const [loading, setLoading] = useState({
     patient: true,
     records: false,
+    documents: false,
     timeline: false,
   });
+  const [documents, setDocuments] = useState<PatientDocument[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const loadPatient = useCallback(async () => {
@@ -160,15 +177,29 @@ export default function PatientDetailPage() {
     }
   }, [patientId]);
 
+  const loadDocuments = useCallback(async () => {
+    if (!patientId) return;
+    setLoading((state) => ({ ...state, documents: true }));
+    try {
+      const response = await api.documents.byPatient(patientId);
+      setDocuments((response.data ?? []) as PatientDocument[]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error al cargar documentos');
+    } finally {
+      setLoading((state) => ({ ...state, documents: false }));
+    }
+  }, [patientId]);
+
   useEffect(() => {
     void loadPatient();
   }, [loadPatient]);
 
   useEffect(() => {
     if (tab === 'records') void loadRecords();
+    if (tab === 'documents') void loadDocuments();
     if (tab === 'appointments' || tab === 'billing' || tab === 'timeline')
       void loadTimeline();
-  }, [tab, loadRecords, loadTimeline]);
+  }, [tab, loadRecords, loadDocuments, loadTimeline]);
 
   if (loading.patient) {
     return (
@@ -304,6 +335,14 @@ export default function PatientDetailPage() {
           )}
           {tab === 'billing' && (
             <BillingTab billings={timeline?.billings ?? []} loading={loading.timeline} />
+          )}
+          {tab === 'documents' && (
+            <DocumentsTab
+              patientId={patient.id}
+              documents={documents}
+              loading={loading.documents}
+              onChanged={loadDocuments}
+            />
           )}
           {tab === 'timeline' && (
             <TimelineTab
@@ -622,7 +661,7 @@ function TimelineTab({
           <span
             className={cn(
               'absolute -left-[31px] top-1 flex h-6 w-6 items-center justify-center rounded-full text-white',
-              e.kind === 'appointment' && 'bg-blue-500',
+              e.kind === 'appointment' && 'bg-primary-500',
               e.kind === 'record' && 'bg-emerald-500',
               e.kind === 'billing' && 'bg-amber-500',
             )}
@@ -714,6 +753,267 @@ function EmptyState({
       <Icon className="h-8 w-8 text-slate-300" />
       <p className="mt-2 text-sm font-medium text-slate-700">{title}</p>
       <p className="mt-1 text-xs text-slate-500">{message}</p>
+    </div>
+  );
+}
+
+const DOCUMENT_TYPES = [
+  { value: 'LAB_RESULT', label: 'Resultado de laboratorio' },
+  { value: 'PRESCRIPTION', label: 'Receta' },
+  { value: 'CONSENT', label: 'Consentimiento' },
+  { value: 'ID_DOCUMENT', label: 'Documento de identidad' },
+  { value: 'PHOTO', label: 'Fotografía' },
+  { value: 'OTHER', label: 'Otro' },
+];
+
+function formatBytes(bytes?: number | null) {
+  if (!bytes) return '—';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function DocumentsTab({
+  patientId,
+  documents,
+  loading,
+  onChanged,
+}: {
+  patientId: string;
+  documents: PatientDocument[];
+  loading: boolean;
+  onChanged: () => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [type, setType] = useState('LAB_RESULT');
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState('');
+  const [dragging, setDragging] = useState(false);
+  const [preview, setPreview] = useState<{
+    url: string;
+    fileName: string;
+    mimeType: string;
+  } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (preview) URL.revokeObjectURL(preview.url);
+    };
+  }, [preview]);
+
+  async function handleFiles(files: FileList | null) {
+    const file = files?.[0];
+    if (!file) return;
+    setError('');
+    setUploading(true);
+    try {
+      const form = new FormData();
+      form.append('patientId', patientId);
+      form.append('type', type);
+      form.append('file', file);
+      await uploadFile('/documents/upload', form);
+      onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo subir el archivo');
+    } finally {
+      setUploading(false);
+      if (inputRef.current) inputRef.current.value = '';
+    }
+  }
+
+  async function openPreview(doc: PatientDocument) {
+    try {
+      const { blob, filename } = await fetchFileBlob(
+        `/documents/${doc.id}/download`,
+        doc.fileName,
+      );
+      if (preview) URL.revokeObjectURL(preview.url);
+      setPreview({
+        url: URL.createObjectURL(blob),
+        fileName: filename,
+        mimeType: doc.mimeType ?? blob.type,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo previsualizar');
+    }
+  }
+
+  async function remove(doc: PatientDocument) {
+    if (!window.confirm(`¿Eliminar "${doc.fileName}"?`)) return;
+    try {
+      await api.documents.remove(doc.id);
+      onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo eliminar');
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:flex-row sm:items-end">
+        <label className="block text-sm sm:w-64">
+          <span className="mb-1 block font-medium text-slate-700">Tipo de documento</span>
+          <select
+            value={type}
+            onChange={(event) => setType(event.target.value)}
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+          >
+            {DOCUMENT_TYPES.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <input
+          ref={inputRef}
+          type="file"
+          accept="application/pdf,image/jpeg,image/png,image/webp"
+          className="hidden"
+          onChange={(event) => void handleFiles(event.target.files)}
+        />
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          disabled={uploading}
+          className="inline-flex items-center gap-2 rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50"
+        >
+          <Upload className="h-4 w-4" />
+          {uploading ? 'Subiendo…' : 'Subir archivo'}
+        </button>
+        <span className="text-xs text-slate-500">PDF, JPEG, PNG o WebP · máx. 10 MB</span>
+      </div>
+
+      <div
+        onDragOver={(event) => {
+          event.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(event) => {
+          event.preventDefault();
+          setDragging(false);
+          void handleFiles(event.dataTransfer.files);
+        }}
+        className={
+          dragging
+            ? 'rounded-lg border-2 border-dashed border-primary-400 bg-primary-50 p-6 text-center text-sm text-primary-700'
+            : 'rounded-lg border-2 border-dashed border-slate-200 p-4 text-center text-xs text-slate-500'
+        }
+      >
+        Arrastra un archivo aquí o usa el botón de subida.
+      </div>
+
+      {error ? (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          {error}
+        </div>
+      ) : null}
+
+      {loading ? (
+        <div className="flex items-center gap-2 py-6 text-sm text-slate-500">
+          <Loader2 className="h-4 w-4 animate-spin" /> Cargando documentos…
+        </div>
+      ) : documents.length === 0 ? (
+        <EmptyState
+          icon={Paperclip}
+          title="Sin documentos"
+          message="Sube resultados, recetas o consentimientos del paciente."
+        />
+      ) : (
+        <div className="overflow-x-auto rounded-lg border border-slate-200">
+          <table className="w-full text-sm">
+            <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+              <tr>
+                <th className="px-4 py-2">Archivo</th>
+                <th className="px-4 py-2">Tipo</th>
+                <th className="px-4 py-2">Tamaño</th>
+                <th className="px-4 py-2">Fecha</th>
+                <th className="px-4 py-2 text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              {documents.map((doc) => (
+                <tr key={doc.id} className="border-t border-slate-100">
+                  <td className="px-4 py-2 font-medium text-slate-900">{doc.fileName}</td>
+                  <td className="px-4 py-2 text-slate-600">
+                    {DOCUMENT_TYPES.find((option) => option.value === doc.type)?.label ??
+                      doc.type}
+                  </td>
+                  <td className="px-4 py-2 text-slate-600">{formatBytes(doc.sizeBytes)}</td>
+                  <td className="px-4 py-2 text-slate-600">{formatDate(doc.createdAt)}</td>
+                  <td className="px-4 py-2">
+                    <div className="flex items-center justify-end gap-1">
+                      <button
+                        type="button"
+                        onClick={() => void openPreview(doc)}
+                        className="rounded p-1.5 text-slate-600 hover:bg-slate-100"
+                        title="Previsualizar"
+                      >
+                        <Eye className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void downloadFile(`/documents/${doc.id}/download`, doc.fileName)
+                        }
+                        className="rounded p-1.5 text-primary-600 hover:bg-primary-50"
+                        title="Descargar"
+                      >
+                        <Download className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void remove(doc)}
+                        className="rounded p-1.5 text-red-600 hover:bg-red-50"
+                        title="Eliminar"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {preview ? (
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4">
+          <div className="mt-10 w-full max-w-4xl rounded-xl bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+              <p className="text-sm font-medium text-slate-900">{preview.fileName}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  URL.revokeObjectURL(preview.url);
+                  setPreview(null);
+                }}
+                className="rounded px-2 py-1 text-sm text-slate-600 hover:bg-slate-100"
+              >
+                Cerrar
+              </button>
+            </div>
+            <div className="max-h-[75vh] overflow-auto p-3">
+              {preview.mimeType.startsWith('image/') ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={preview.url}
+                  alt={preview.fileName}
+                  className="mx-auto max-h-[70vh] object-contain"
+                />
+              ) : (
+                <iframe
+                  src={preview.url}
+                  title={preview.fileName}
+                  className="h-[70vh] w-full rounded border border-slate-200"
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

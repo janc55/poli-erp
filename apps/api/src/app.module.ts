@@ -4,7 +4,11 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { PrismaModule } from './shared/prisma/prisma.module';
 import { AuditModule } from './shared/audit/audit.module';
+import { SequencesModule } from './shared/sequences/sequences.module';
+import { PdfModule } from './shared/pdf/pdf.module';
+import { StorageModule } from './shared/storage/storage.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { ClinicModule } from './modules/clinic/clinic.module';
 import { PatientsModule } from './modules/patients/patients.module';
 import { AppointmentsModule } from './modules/appointments/appointments.module';
 import { MedicalRecordsModule } from './modules/medical-records/medical-records.module';
@@ -23,15 +27,25 @@ import { DocumentsModule } from './modules/documents/documents.module';
 import { PrescriptionsModule } from './modules/prescriptions/prescriptions.module';
 import { LabOrdersModule } from './modules/lab-orders/lab-orders.module';
 import { ServiceCatalogModule } from './modules/service-catalog/service-catalog.module';
+import { ServiceOrdersModule } from './modules/service-orders/service-orders.module';
+import { ReceiptsModule } from './modules/receipts/receipts.module';
+import { AccountingModule } from './modules/accounting/accounting.module';
 import { HealthController } from './shared/health/health.controller';
 import { GlobalExceptionFilter } from './shared/filters/global-exception.filter';
 import { LoggingInterceptor } from './shared/interceptors/logging.interceptor';
+import { validateEnv } from './shared/config/env.validation';
+import {
+  JwtAuthGuard,
+  PermissionsGuard,
+  RolesGuard,
+} from './shared/guards/auth.guards';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
       cache: true,
+      validate: validateEnv,
     }),
     ThrottlerModule.forRootAsync({
       inject: [ConfigService],
@@ -44,7 +58,11 @@ import { LoggingInterceptor } from './shared/interceptors/logging.interceptor';
     }),
     PrismaModule,
     AuditModule,
+    SequencesModule,
+    PdfModule,
+    StorageModule,
     AuthModule,
+    ClinicModule,
     SpecialtiesModule,
     RoomsModule,
     HolidaysModule,
@@ -60,6 +78,9 @@ import { LoggingInterceptor } from './shared/interceptors/logging.interceptor';
     PrescriptionsModule,
     LabOrdersModule,
     ServiceCatalogModule,
+    ServiceOrdersModule,
+    ReceiptsModule,
+    AccountingModule,
     UsersModule,
     InventoryModule,
     ReportsModule,
@@ -73,6 +94,19 @@ import { LoggingInterceptor } from './shared/interceptors/logging.interceptor';
     {
       provide: APP_GUARD,
       useClass: ThrottlerGuard,
+    },
+    // El orden importa: autenticar -> validar rol -> validar permiso.
+    {
+      provide: APP_GUARD,
+      useClass: JwtAuthGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: RolesGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: PermissionsGuard,
     },
     {
       provide: APP_INTERCEPTOR,

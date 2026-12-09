@@ -11,12 +11,49 @@ build/
 
 # Environment
 .env
-.env.local
-.env.*.local
+.env.*
+!.env*.example
+
+# Datos locales de pacientes / uploads
+uploads/
+**/uploads/
+
+# Backups y volcados de base de datos
+backups/
+**/backups/
+*.dump
+*.sql.gz
+*.sqlite
+*.sqlite3
+*.db
+*.bak
+
+# Temporales
+tmp/
+temp/
+**/.tmp-*
+*.tmp
+
+# Secretos y certificados
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+id_rsa*
+id_ed25519*
+
+# Herramientas locales del agente
+.agents/
+.claude/
+.opencode/
+skills-lock.json
 
 # Logs
 logs/
 *.log
+*.log.*
+*.log.txt
 pnpm-debug.log*
 npm-debug.log*
 
@@ -33,7 +70,7 @@ Thumbs.db
 coverage/
 
 # Prisma
-packages/database/prisma/migrations/**/migration_lock.toml
+# migration_lock.toml se versiona para despliegues deterministas
 
 # Misc
 *.tsbuildinfo

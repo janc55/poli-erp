@@ -1,13 +1,22 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcryptjs';
-import { randomBytes } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
 import { PrismaService } from '../../shared/prisma/prisma.service';
-import {
-  ChangePasswordDto,
-  ResetPasswordDto,
-} from './dto/login.dto';
+import { AuditService } from '../../shared/audit/audit.service';
+import { ChangePasswordDto, ResetPasswordDto } from './dto/login.dto';
+
+const GENERIC_FORGOT_MESSAGE =
+  'Si el email existe, recibirás instrucciones para restablecer tu contraseña.';
+
+function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
 
 @Injectable()
 export class AuthService {
@@ -15,6 +24,7 @@ export class AuthService {
     private prisma: PrismaService,
     private jwt: JwtService,
     private config: ConfigService,
+    private audit: AuditService,
   ) {}
 
   async login(dto: { email: string; password: string }) {
@@ -40,7 +50,7 @@ export class AuthService {
     };
 
     const accessToken = this.jwt.sign(payload, {
-      secret: this.config.get('JWT_SECRET'),
+      secret: this.config.getOrThrow<string>('JWT_SECRET'),
       expiresIn: this.config.get('JWT_EXPIRES_IN', '15m'),
     });
 
@@ -77,7 +87,12 @@ export class AuthService {
       include: { user: true },
     });
 
-    if (!stored || stored.expiresAt < new Date() || !stored.user.isActive) {
+    if (
+      !stored ||
+      stored.expiresAt < new Date() ||
+      !stored.user.isActive ||
+      stored.user.deletedAt
+    ) {
       throw new UnauthorizedException('Refresh token inválido');
     }
 
@@ -89,7 +104,7 @@ export class AuthService {
     };
 
     const accessToken = this.jwt.sign(payload, {
-      secret: this.config.get('JWT_SECRET'),
+      secret: this.config.getOrThrow<string>('JWT_SECRET'),
       expiresIn: this.config.get('JWT_EXPIRES_IN', '15m'),
     });
 
@@ -97,7 +112,9 @@ export class AuthService {
   }
 
   async logout(refreshToken: string) {
-    await this.prisma.refreshToken.deleteMany({ where: { token: refreshToken } });
+    await this.prisma.refreshToken.deleteMany({
+      where: { token: refreshToken },
+    });
     return { message: 'Sesión cerrada' };
   }
 
@@ -140,37 +157,104 @@ export class AuthService {
 
   async forgotPassword(email: string) {
     const user = await this.prisma.user.findUnique({ where: { email } });
-    if (!user) {
-      return { message: 'Si el email existe, recibirás instrucciones.' };
-    }
-    const token = randomBytes(32).toString('hex');
-    const expiresAt = new Date();
-    expiresAt.setHours(expiresAt.getHours() + 1);
 
-    await this.prisma.user.update({
-      where: { id: user.id },
-      data: {
-        profile: {
-          upsert: {
-            create: {},
-            update: {},
-          },
+    if (!user || !user.isActive || user.deletedAt) {
+      return { message: GENERIC_FORGOT_MESSAGE };
+    }
+
+    const token = randomBytes(32).toString('hex');
+    const tokenHash = hashToken(token);
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+    const now = new Date();
+
+    await this.prisma.$transaction(async (tx) => {
+      // Un usuario solo puede tener un token vigente a la vez.
+      await tx.passwordResetToken.updateMany({
+        where: { userId: user.id, usedAt: null },
+        data: { usedAt: now },
+      });
+
+      await tx.passwordResetToken.create({
+        data: { userId: user.id, tokenHash, expiresAt },
+      });
+
+      await this.audit.log(
+        {
+          userId: user.id,
+          action: 'OTHER',
+          entity: 'User',
+          entityId: user.id,
+          newData: { event: 'PASSWORD_RESET_REQUESTED' },
         },
-      },
+        tx,
+      );
     });
 
-    // En producción: enviar email con link. Aquí solo devolvemos OK.
-    this.config;
+    // En producción: enviar el token por email/SMS sin exponerlo en la API.
     return {
-      message: 'Si el email existe, recibirás instrucciones.',
-      // En desarrollo:
-      ...(this.config.get('NODE_ENV') !== 'production' && { debugToken: token }),
+      message: GENERIC_FORGOT_MESSAGE,
+      ...(this.config.get('NODE_ENV') !== 'production' && {
+        debugToken: token,
+      }),
     };
   }
 
   async resetPassword(dto: ResetPasswordDto) {
-    // Implementación simplificada: en producción, validar token contra tabla
-    // de password_resets. Aquí asumimos que el cliente ya validó.
-    return { message: 'Reset endpoint disponible. Use la implementación con tabla password_resets.' };
+    const tokenHash = hashToken(dto.token);
+    const record = await this.prisma.passwordResetToken.findUnique({
+      where: { tokenHash },
+      include: { user: true },
+    });
+
+    if (
+      !record ||
+      record.usedAt ||
+      record.expiresAt <= new Date() ||
+      !record.user.isActive ||
+      record.user.deletedAt
+    ) {
+      throw new BadRequestException('Token inválido o expirado');
+    }
+
+    const passwordHash = await bcrypt.hash(dto.newPassword, 12);
+    const now = new Date();
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: record.userId },
+        data: { password: passwordHash },
+      });
+
+      await tx.passwordResetToken.update({
+        where: { id: record.id },
+        data: { usedAt: now },
+      });
+
+      // Cualquier otro token pendiente del usuario queda invalidado.
+      await tx.passwordResetToken.updateMany({
+        where: {
+          userId: record.userId,
+          usedAt: null,
+          id: { not: record.id },
+        },
+        data: { usedAt: now },
+      });
+
+      // Un cambio de contraseña cierra todas las sesiones existentes.
+      await tx.refreshToken.deleteMany({ where: { userId: record.userId } });
+
+      await this.audit.log(
+        {
+          userId: record.userId,
+          action: 'UPDATE',
+          entity: 'User',
+          entityId: record.userId,
+          newData: { event: 'PASSWORD_RESET_COMPLETED' },
+        },
+        tx,
+      );
+    });
+
+    return { message: 'Contraseña actualizada. Inicia sesión nuevamente.' };
   }
 }

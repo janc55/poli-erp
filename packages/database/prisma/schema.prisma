@@ -83,6 +83,7 @@ enum PaymentMethod {
   CASH
   CARD
   TRANSFER
+  QR
   INSURANCE
   MIXED
 }
@@ -139,32 +140,163 @@ enum PermissionAction {
   EXPORT
 }
 
+// ─── Documentación comercial (SDD-02) ────────────────────────────────────────
+
+enum ServiceOrderStatus {
+  DRAFT
+  PENDING_PAYMENT
+  PARTIALLY_PAID
+  PAID
+  CANCELLED
+}
+
+enum ServiceOrderSource {
+  APPOINTMENT
+  CONSULTATION
+  LAB_ORDER
+  PRESCRIPTION
+  DIRECT_SALE
+}
+
+enum ReceiptStatus {
+  ISSUED
+  VOIDED
+}
+
+enum CashVoucherType {
+  INCOME
+  EXPENSE
+  REFUND
+}
+
+enum DocumentSequenceType {
+  SERVICE_ORDER
+  RECEIPT
+  CASH_VOUCHER
+  JOURNAL_INCOME
+  JOURNAL_EXPENSE
+  JOURNAL_TRANSFER
+}
+
+enum AccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  REVENUE
+  COST
+  EXPENSE
+}
+
+enum NormalBalance {
+  DEBIT
+  CREDIT
+}
+
+enum FiscalPeriodStatus {
+  OPEN
+  CLOSED
+  LOCKED
+}
+
+enum VoucherCategory {
+  INCOME
+  EXPENSE
+  TRANSFER
+}
+
+enum JournalEntryStatus {
+  DRAFT
+  POSTED
+  REVERSED
+}
+
+enum JournalSourceType {
+  MANUAL
+  PAYMENT_RECEIPT
+  CASH_VOUCHER
+  CASH_SESSION_CLOSE
+  INVENTORY_MOVEMENT
+  RECEIVABLE_PAYMENT
+  PAYABLE_PAYMENT
+  PERIOD_CLOSING
+}
+
+enum AccountingEventCode {
+  RECEIPT_CASH
+  RECEIPT_BANK_QR_CARD
+  RECEIPT_INSURANCE
+  CASH_VOUCHER_INCOME
+  CASH_VOUCHER_EXPENSE
+  CASH_VOUCHER_REFUND
+  CASH_SHORTAGE
+  CASH_OVERAGE
+  INVENTORY_PURCHASE
+  INVENTORY_CONSUMPTION
+  INVENTORY_ADJUSTMENT_LOSS
+  INVENTORY_ADJUSTMENT_GAIN
+  RECEIVABLE_PAYMENT_CASH
+  RECEIVABLE_PAYMENT_BANK
+  PAYABLE_PAYMENT_CASH
+  PAYABLE_PAYMENT_BANK
+}
+
+enum ReceivablePayableStatus {
+  OPEN
+  PARTIAL
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
 // ─── Organización / Multi-sede ───────────────────────────────────────────────
 
 model Clinic {
-  id        String   @id @default(uuid())
-  name      String
-  code      String   @unique
-  address   String?
-  city      String?
-  province  String?
-  phone     String?
-  email     String?
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id              String   @id @default(uuid())
+  name            String
+  code            String   @unique
+  legalName       String?
+  nit             String?
+  address         String?
+  city            String?
+  province        String?
+  phone           String?
+  email           String?
+  currency        String   @default("BOB")
+  currencySymbol  String   @default("Bs.")
+  locale          String   @default("es-BO")
+  timezone        String   @default("America/La_Paz")
+  nonFiscalFooter String   @default("DOCUMENTO DE CONTROL INTERNO — NO VÁLIDO PARA CRÉDITO FISCAL")
+  logoUrl         String?
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
-  users              User[]
-  patients           Patient[]
-  specialties        Specialty[]
-  consultationRooms  ConsultationRoom[]
-  appointments       Appointment[]
-  medicalRecords     MedicalRecord[]
-  billings           Billing[]
-  cashRegisters      CashRegister[]
-  products           Product[]
-  insuranceProviders InsuranceProvider[]
-  serviceCatalog     ServiceCatalogItem[]
+  users               User[]
+  patients            Patient[]
+  specialties         Specialty[]
+  consultationRooms   ConsultationRoom[]
+  appointments        Appointment[]
+  medicalRecords      MedicalRecord[]
+  billings            Billing[]
+  cashRegisters       CashRegister[]
+  products            Product[]
+  insuranceProviders  InsuranceProvider[]
+  serviceCatalog      ServiceCatalogItem[]
+  queueEntries        QueueEntry[]
+  documentSequences   DocumentSequence[]
+  serviceOrders       ServiceOrder[]
+  paymentReceipts     PaymentReceipt[]
+  cashVouchers        CashVoucher[]
+  accounts            Account[]
+  fiscalYears         FiscalYear[]
+  fiscalPeriods       FiscalPeriod[]
+  costCenters         CostCenter[]
+  journalEntries      JournalEntry[]
+  accountingMappings  AccountingMapping[]
+  bankAccounts        BankAccount[]
+  bankReconciliations BankReconciliation[]
+  accountsReceivable  AccountsReceivable[]
+  accountsPayable     AccountsPayable[]
 
   @@map("clinics")
 }
@@ -198,35 +330,44 @@ model RolePermission {
 // ─── Usuarios ────────────────────────────────────────────────────────────────
 
 model User {
-  id           String    @id @default(uuid())
-  clinicId     String
-  email        String    @unique
-  password     String
-  firstName    String
-  lastName     String
-  dni          String    @unique
-  phone        String?
-  role         Role      @default(RECEPTION)
-  isActive     Boolean   @default(true)
-  lastLogin    DateTime?
-  deletedAt    DateTime?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  id        String    @id @default(uuid())
+  clinicId  String
+  email     String    @unique
+  password  String
+  firstName String
+  lastName  String
+  dni       String    @unique
+  phone     String?
+  role      Role      @default(RECEPTION)
+  isActive  Boolean   @default(true)
+  lastLogin DateTime?
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 
-  clinic              Clinic              @relation(fields: [clinicId], references: [id])
-  profile             UserProfile?
-  refreshTokens       RefreshToken[]
-  doctorSpecialties   DoctorSpecialty[]
-  doctorSchedules     DoctorSchedule[]
-  appointments        Appointment[]       @relation("DoctorAppointments")
-  medicalRecords      MedicalRecord[]
-  recordVersions      MedicalRecordVersion[]
-  prescriptions       Prescription[]
-  labOrders           LabOrder[]
-  audits              Audit[]
-  cashSessionsOpened  CashSession[]       @relation("CashSessionOpener")
-  cashSessionsClosed  CashSession[]       @relation("CashSessionCloser")
-  inventoryMovements  InventoryMovement[]
+  clinic                Clinic                 @relation(fields: [clinicId], references: [id])
+  profile               UserProfile?
+  refreshTokens         RefreshToken[]
+  passwordResetTokens   PasswordResetToken[]
+  doctorSpecialties     DoctorSpecialty[]
+  doctorSchedules       DoctorSchedule[]
+  appointments          Appointment[]          @relation("DoctorAppointments")
+  medicalRecords        MedicalRecord[]
+  recordVersions        MedicalRecordVersion[]
+  prescriptions         Prescription[]
+  labOrders             LabOrder[]
+  audits                Audit[]
+  cashSessionsOpened    CashSession[]          @relation("CashSessionOpener")
+  cashSessionsClosed    CashSession[]          @relation("CashSessionCloser")
+  inventoryMovements    InventoryMovement[]
+  serviceOrdersCreated  ServiceOrder[]         @relation("ServiceOrderCreator")
+  paymentReceiptsIssued PaymentReceipt[]       @relation("ReceiptIssuer")
+  paymentReceiptsVoided PaymentReceipt[]       @relation("ReceiptVoider")
+  cashVouchersCreated   CashVoucher[]          @relation("CashVoucherCreator")
+  journalEntriesCreated JournalEntry[]         @relation("JournalCreator")
+  journalEntriesPosted  JournalEntry[]         @relation("JournalPoster")
+  bankReconciliations   BankReconciliation[]
+  accountsPayableDoctor AccountsPayable[]      @relation("DoctorPayables")
 
   @@index([clinicId, role])
   @@index([clinicId, isActive])
@@ -234,14 +375,14 @@ model User {
 }
 
 model UserProfile {
-  id              String   @id @default(uuid())
-  userId          String   @unique
-  licenseNumber   String?
-  title           String?
-  biography       String?
-  signatureUrl    String?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id            String   @id @default(uuid())
+  userId        String   @unique
+  licenseNumber String?
+  title         String?
+  biography     String?
+  signatureUrl  String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -259,6 +400,20 @@ model RefreshToken {
 
   @@index([userId])
   @@map("refresh_tokens")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_reset_tokens")
 }
 
 // ─── Pacientes ───────────────────────────────────────────────────────────────
@@ -302,6 +457,9 @@ model Patient {
   labOrders               LabOrder[]
   patientInsurances       PatientInsurance[]
   notificationPreferences NotificationPreference[]
+  serviceOrders           ServiceOrder[]
+  paymentReceipts         PaymentReceipt[]
+  accountsReceivable      AccountsReceivable[]
 
   @@unique([clinicId, dni])
   @@index([clinicId, lastName, firstName])
@@ -372,15 +530,15 @@ model DoctorSpecialty {
 }
 
 model DoctorSchedule {
-  id        String   @id @default(uuid())
-  doctorId  String
-  dayOfWeek Int      // 0 = Domingo, 6 = Sábado
-  startTime String   // "08:00"
-  endTime   String   // "13:00"
-  slotMinutes Int    @default(30)
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id          String   @id @default(uuid())
+  doctorId    String
+  dayOfWeek   Int // 0 = Domingo, 6 = Sábado
+  startTime   String // "08:00"
+  endTime     String // "13:00"
+  slotMinutes Int      @default(30)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   doctor User @relation(fields: [doctorId], references: [id], onDelete: Cascade)
 
@@ -420,16 +578,17 @@ model Appointment {
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
 
-  clinic            Clinic              @relation(fields: [clinicId], references: [id])
-  patient           Patient             @relation(fields: [patientId], references: [id])
-  doctor            User                @relation("DoctorAppointments", fields: [doctorId], references: [id])
-  specialty         Specialty           @relation(fields: [specialtyId], references: [id])
-  room              ConsultationRoom?   @relation(fields: [roomId], references: [id])
-  rescheduledFrom   Appointment?        @relation("Reschedule", fields: [rescheduledFromId], references: [id])
-  rescheduled       Appointment[]       @relation("Reschedule")
-  billing           Billing?
-  queueEntry        QueueEntry?
-  medicalRecord     MedicalRecord?
+  clinic          Clinic            @relation(fields: [clinicId], references: [id])
+  patient         Patient           @relation(fields: [patientId], references: [id])
+  doctor          User              @relation("DoctorAppointments", fields: [doctorId], references: [id])
+  specialty       Specialty         @relation(fields: [specialtyId], references: [id])
+  room            ConsultationRoom? @relation(fields: [roomId], references: [id])
+  rescheduledFrom Appointment?      @relation("Reschedule", fields: [rescheduledFromId], references: [id])
+  rescheduled     Appointment[]     @relation("Reschedule")
+  billing         Billing?
+  queueEntry      QueueEntry?
+  medicalRecord   MedicalRecord?
+  serviceOrder    ServiceOrder?
 
   @@index([clinicId, dateTime])
   @@index([doctorId, dateTime])
@@ -441,6 +600,8 @@ model Appointment {
 model QueueEntry {
   id            String      @id @default(uuid())
   appointmentId String      @unique
+  clinicId      String
+  queueDate     DateTime    @db.Date
   turnNumber    Int
   specialtyId   String
   status        QueueStatus @default(WAITING)
@@ -448,8 +609,11 @@ model QueueEntry {
   calledAt      DateTime?
   completedAt   DateTime?
 
+  clinic      Clinic      @relation(fields: [clinicId], references: [id])
   appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
 
+  @@unique([clinicId, specialtyId, queueDate, turnNumber])
+  @@index([clinicId, queueDate, status])
   @@index([specialtyId, status, checkedInAt])
   @@map("queue_entries")
 }
@@ -457,11 +621,11 @@ model QueueEntry {
 // ─── Historia Clínica ────────────────────────────────────────────────────────
 
 model Cie10Code {
-  id          String   @id @default(uuid())
-  code        String   @unique
+  id          String  @id @default(uuid())
+  code        String  @unique
   description String
   category    String?
-  isActive    Boolean  @default(true)
+  isActive    Boolean @default(true)
 
   diagnoses MedicalRecordDiagnosis[]
 
@@ -470,28 +634,28 @@ model Cie10Code {
 }
 
 model MedicalRecord {
-  id            String   @id @default(uuid())
-  clinicId      String
-  patientId     String
-  doctorId      String
-  appointmentId String?  @unique
-  visitDate     DateTime @default(now())
-  reason        String?
-  anamnesis     String?
+  id              String    @id @default(uuid())
+  clinicId        String
+  patientId       String
+  doctorId        String
+  appointmentId   String?   @unique
+  visitDate       DateTime  @default(now())
+  reason          String?
+  anamnesis       String?
   personalHistory String?
-  familyHistory String?
-  allergies     String?
-  medications   String?
-  physicalExam  String?
-  vitalSigns    Json?
-  treatment     String?
-  notes         String?
-  signedAt      DateTime?
-  signatureUrl  String?
-  isActive      Boolean  @default(true)
-  deletedAt     DateTime?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  familyHistory   String?
+  allergies       String?
+  medications     String?
+  physicalExam    String?
+  vitalSigns      Json?
+  treatment       String?
+  notes           String?
+  signedAt        DateTime?
+  signatureUrl    String?
+  isActive        Boolean   @default(true)
+  deletedAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   clinic        Clinic                   @relation(fields: [clinicId], references: [id])
   patient       Patient                  @relation(fields: [patientId], references: [id])
@@ -501,6 +665,7 @@ model MedicalRecord {
   versions      MedicalRecordVersion[]
   prescriptions Prescription[]
   labOrders     LabOrder[]
+  serviceOrders ServiceOrder[]
 
   @@index([clinicId, patientId, visitDate])
   @@index([doctorId, visitDate])
@@ -553,6 +718,7 @@ model Prescription {
   patient       Patient            @relation(fields: [patientId], references: [id])
   doctor        User               @relation(fields: [doctorId], references: [id])
   items         PrescriptionItem[]
+  serviceOrder  ServiceOrder?
 
   @@index([patientId, status])
   @@map("prescriptions")
@@ -578,16 +744,17 @@ model PrescriptionItem {
 // ─── Laboratorio ─────────────────────────────────────────────────────────────
 
 model LabExamType {
-  id          String   @id @default(uuid())
-  code        String   @unique
-  name        String
-  category    String?
-  price       Decimal  @db.Decimal(10, 2)
-  template    Json?
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
+  id        String   @id @default(uuid())
+  code      String   @unique
+  name      String
+  category  String?
+  price     Decimal  @db.Decimal(10, 2)
+  template  Json?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
 
-  orderItems LabOrderItem[]
+  orderItems        LabOrderItem[]
+  serviceOrderItems ServiceOrderItem[]
 
   @@map("lab_exam_types")
 }
@@ -606,6 +773,7 @@ model LabOrder {
   patient       Patient        @relation(fields: [patientId], references: [id])
   doctor        User           @relation(fields: [doctorId], references: [id])
   items         LabOrderItem[]
+  serviceOrder  ServiceOrder?
 
   @@index([patientId, status])
   @@map("lab_orders")
@@ -619,8 +787,8 @@ model LabOrderItem {
   resultNotes String?
   completedAt DateTime?
 
-  labOrder  LabOrder    @relation(fields: [labOrderId], references: [id], onDelete: Cascade)
-  examType  LabExamType @relation(fields: [examTypeId], references: [id])
+  labOrder LabOrder    @relation(fields: [labOrderId], references: [id], onDelete: Cascade)
+  examType LabExamType @relation(fields: [examTypeId], references: [id])
 
   @@map("lab_order_items")
 }
@@ -638,29 +806,30 @@ model ServiceCatalogItem {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  clinic       Clinic        @relation(fields: [clinicId], references: [id])
-  billingItems BillingItem[]
+  clinic            Clinic             @relation(fields: [clinicId], references: [id])
+  billingItems      BillingItem[]
+  serviceOrderItems ServiceOrderItem[]
 
   @@unique([clinicId, code])
   @@map("service_catalog_items")
 }
 
 model Billing {
-  id              String        @id @default(uuid())
-  clinicId        String
-  patientId       String
-  appointmentId   String?       @unique
-  invoiceNumber   String
-  subtotal        Decimal       @db.Decimal(10, 2)
-  discount        Decimal       @default(0) @db.Decimal(10, 2)
-  tax             Decimal       @default(0) @db.Decimal(10, 2)
-  total           Decimal       @db.Decimal(10, 2)
-  status          BillingStatus @default(PENDING)
+  id                 String        @id @default(uuid())
+  clinicId           String
+  patientId          String
+  appointmentId      String?       @unique
+  invoiceNumber      String
+  subtotal           Decimal       @db.Decimal(10, 2)
+  discount           Decimal       @default(0) @db.Decimal(10, 2)
+  tax                Decimal       @default(0) @db.Decimal(10, 2)
+  total              Decimal       @db.Decimal(10, 2)
+  status             BillingStatus @default(PENDING)
   cancellationReason String?
-  isActive        Boolean       @default(true)
-  deletedAt       DateTime?
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  isActive           Boolean       @default(true)
+  deletedAt          DateTime?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
 
   clinic      Clinic        @relation(fields: [clinicId], references: [id])
   patient     Patient       @relation(fields: [patientId], references: [id])
@@ -735,13 +904,158 @@ model CashSession {
   closedAt       DateTime?
   notes          String?
 
-  cashRegister CashRegister @relation(fields: [cashRegisterId], references: [id])
-  openedBy     User         @relation("CashSessionOpener", fields: [openedById], references: [id])
-  closedBy     User?        @relation("CashSessionCloser", fields: [closedById], references: [id])
-  payments     Payment[]
+  cashRegister    CashRegister     @relation(fields: [cashRegisterId], references: [id])
+  openedBy        User             @relation("CashSessionOpener", fields: [openedById], references: [id])
+  closedBy        User?            @relation("CashSessionCloser", fields: [closedById], references: [id])
+  payments        Payment[]
+  paymentReceipts PaymentReceipt[]
+  cashVouchers    CashVoucher[]
 
   @@index([cashRegisterId, status])
   @@map("cash_sessions")
+}
+
+// ─── Documentación comercial, recibos y vales (SDD-02) ───────────────────────
+
+model DocumentSequence {
+  id         String               @id @default(uuid())
+  clinicId   String
+  type       DocumentSequenceType
+  year       Int
+  prefix     String
+  lastNumber Int                  @default(0)
+  updatedAt  DateTime             @updatedAt
+
+  clinic Clinic @relation(fields: [clinicId], references: [id])
+
+  @@unique([clinicId, type, year])
+  @@map("document_sequences")
+}
+
+model ServiceOrder {
+  id                 String             @id @default(uuid())
+  clinicId           String
+  patientId          String
+  appointmentId      String?            @unique
+  medicalRecordId    String?
+  labOrderId         String?            @unique
+  prescriptionId     String?            @unique
+  createdById        String
+  orderNumber        String
+  source             ServiceOrderSource @default(DIRECT_SALE)
+  subtotal           Decimal            @db.Decimal(12, 2)
+  discount           Decimal            @default(0) @db.Decimal(12, 2)
+  insuranceCovered   Decimal            @default(0) @db.Decimal(12, 2)
+  patientPayable     Decimal            @db.Decimal(12, 2)
+  paidAmount         Decimal            @default(0) @db.Decimal(12, 2)
+  balance            Decimal            @db.Decimal(12, 2)
+  status             ServiceOrderStatus @default(PENDING_PAYMENT)
+  notes              String?
+  cancellationReason String?
+  cancelledAt        DateTime?
+  isActive           Boolean            @default(true)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  clinic             Clinic               @relation(fields: [clinicId], references: [id])
+  patient            Patient              @relation(fields: [patientId], references: [id])
+  appointment        Appointment?         @relation(fields: [appointmentId], references: [id])
+  medicalRecord      MedicalRecord?       @relation(fields: [medicalRecordId], references: [id])
+  labOrder           LabOrder?            @relation(fields: [labOrderId], references: [id])
+  prescription       Prescription?        @relation(fields: [prescriptionId], references: [id])
+  createdBy          User                 @relation("ServiceOrderCreator", fields: [createdById], references: [id])
+  items              ServiceOrderItem[]
+  receipts           PaymentReceipt[]
+  accountsReceivable AccountsReceivable[]
+
+  @@unique([clinicId, orderNumber])
+  @@index([clinicId, status, createdAt])
+  @@index([patientId, createdAt])
+  @@map("service_orders")
+}
+
+model ServiceOrderItem {
+  id                   String  @id @default(uuid())
+  serviceOrderId       String
+  serviceCatalogItemId String?
+  productId            String?
+  labExamTypeId        String?
+  description          String
+  quantity             Int     @default(1)
+  unitPrice            Decimal @db.Decimal(12, 2)
+  discount             Decimal @default(0) @db.Decimal(12, 2)
+  total                Decimal @db.Decimal(12, 2)
+
+  serviceOrder       ServiceOrder        @relation(fields: [serviceOrderId], references: [id], onDelete: Cascade)
+  serviceCatalogItem ServiceCatalogItem? @relation(fields: [serviceCatalogItemId], references: [id])
+  product            Product?            @relation(fields: [productId], references: [id])
+  labExamType        LabExamType?        @relation(fields: [labExamTypeId], references: [id])
+
+  @@map("service_order_items")
+}
+
+model PaymentReceipt {
+  id             String        @id @default(uuid())
+  clinicId       String
+  serviceOrderId String?
+  patientId      String
+  cashSessionId  String?
+  issuedById     String
+  voidedById     String?
+  receiptNumber  String
+  currency       String        @default("BOB")
+  amount         Decimal       @db.Decimal(12, 2)
+  receivedAmount Decimal?      @db.Decimal(12, 2)
+  changeAmount   Decimal?      @db.Decimal(12, 2)
+  method         PaymentMethod
+  paymentDetails Json?
+  reference      String?
+  concept        String
+  status         ReceiptStatus @default(ISSUED)
+  voidReason     String?
+  voidedAt       DateTime?
+  issuedAt       DateTime      @default(now())
+  journalEntryId String?       @unique
+  createdAt      DateTime      @default(now())
+
+  clinic       Clinic        @relation(fields: [clinicId], references: [id])
+  serviceOrder ServiceOrder? @relation(fields: [serviceOrderId], references: [id])
+  patient      Patient       @relation(fields: [patientId], references: [id])
+  cashSession  CashSession?  @relation(fields: [cashSessionId], references: [id])
+  issuedBy     User          @relation("ReceiptIssuer", fields: [issuedById], references: [id])
+  voidedBy     User?         @relation("ReceiptVoider", fields: [voidedById], references: [id])
+  journalEntry JournalEntry? @relation(fields: [journalEntryId], references: [id])
+
+  @@unique([clinicId, receiptNumber])
+  @@index([clinicId, issuedAt])
+  @@index([cashSessionId, status])
+  @@map("payment_receipts")
+}
+
+model CashVoucher {
+  id             String          @id @default(uuid())
+  clinicId       String
+  cashSessionId  String
+  createdById    String
+  voucherNumber  String
+  type           CashVoucherType
+  amount         Decimal         @db.Decimal(12, 2)
+  beneficiary    String
+  concept        String
+  reference      String?
+  status         ReceiptStatus   @default(ISSUED)
+  voidReason     String?
+  issuedAt       DateTime        @default(now())
+  journalEntryId String?         @unique
+
+  clinic       Clinic        @relation(fields: [clinicId], references: [id])
+  cashSession  CashSession   @relation(fields: [cashSessionId], references: [id])
+  createdBy    User          @relation("CashVoucherCreator", fields: [createdById], references: [id])
+  journalEntry JournalEntry? @relation(fields: [journalEntryId], references: [id])
+
+  @@unique([clinicId, voucherNumber])
+  @@index([cashSessionId, type])
+  @@map("cash_vouchers")
 }
 
 // ─── Seguros ─────────────────────────────────────────────────────────────────
@@ -757,24 +1071,25 @@ model InsuranceProvider {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  clinic      Clinic               @relation(fields: [clinicId], references: [id])
-  agreements  InsuranceAgreement[]
-  patientInsurances PatientInsurance[]
+  clinic             Clinic               @relation(fields: [clinicId], references: [id])
+  agreements         InsuranceAgreement[]
+  patientInsurances  PatientInsurance[]
+  accountsReceivable AccountsReceivable[]
 
   @@unique([clinicId, code])
   @@map("insurance_providers")
 }
 
 model InsuranceAgreement {
-  id                  String   @id @default(uuid())
+  id                  String    @id @default(uuid())
   insuranceProviderId String
   name                String
-  coveragePercent     Decimal  @db.Decimal(5, 2)
-  copayAmount         Decimal? @db.Decimal(10, 2)
-  validFrom           DateTime @db.Date
+  coveragePercent     Decimal   @db.Decimal(5, 2)
+  copayAmount         Decimal?  @db.Decimal(10, 2)
+  validFrom           DateTime  @db.Date
   validTo             DateTime? @db.Date
-  isActive            Boolean  @default(true)
-  createdAt           DateTime @default(now())
+  isActive            Boolean   @default(true)
+  createdAt           DateTime  @default(now())
 
   insuranceProvider InsuranceProvider @relation(fields: [insuranceProviderId], references: [id], onDelete: Cascade)
 
@@ -782,13 +1097,13 @@ model InsuranceAgreement {
 }
 
 model PatientInsurance {
-  id                  String   @id @default(uuid())
+  id                  String    @id @default(uuid())
   patientId           String
   insuranceProviderId String
   policyNumber        String
-  validFrom           DateTime @db.Date
+  validFrom           DateTime  @db.Date
   validTo             DateTime? @db.Date
-  isActive            Boolean  @default(true)
+  isActive            Boolean   @default(true)
 
   patient           Patient           @relation(fields: [patientId], references: [id], onDelete: Cascade)
   insuranceProvider InsuranceProvider @relation(fields: [insuranceProviderId], references: [id])
@@ -810,6 +1125,8 @@ model Supplier {
   createdAt DateTime @default(now())
 
   products Product[]
+
+  accountsPayable AccountsPayable[]
 
   @@map("suppliers")
 }
@@ -836,11 +1153,12 @@ model Product {
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
 
-  clinic             Clinic              @relation(fields: [clinicId], references: [id])
-  supplier           Supplier?           @relation(fields: [supplierId], references: [id])
-  batches            ProductBatch[]
-  movements          InventoryMovement[]
-  prescriptionItems  PrescriptionItem[]
+  clinic            Clinic              @relation(fields: [clinicId], references: [id])
+  supplier          Supplier?           @relation(fields: [supplierId], references: [id])
+  batches           ProductBatch[]
+  movements         InventoryMovement[]
+  prescriptionItems PrescriptionItem[]
+  serviceOrderItems ServiceOrderItem[]
 
   @@unique([clinicId, code])
   @@index([clinicId, category])
@@ -863,15 +1181,15 @@ model ProductBatch {
 }
 
 model InventoryMovement {
-  id          String                @id @default(uuid())
-  productId   String
-  batchId     String?
-  userId      String
-  type        InventoryMovementType
-  quantity    Int
-  reason      String?
-  reference   String?
-  createdAt   DateTime              @default(now())
+  id        String                @id @default(uuid())
+  productId String
+  batchId   String?
+  userId    String
+  type      InventoryMovementType
+  quantity  Int
+  reason    String?
+  reference String?
+  createdAt DateTime              @default(now())
 
   product Product       @relation(fields: [productId], references: [id])
   batch   ProductBatch? @relation(fields: [batchId], references: [id])
@@ -916,4 +1234,248 @@ model Audit {
   @@index([entity, entityId])
   @@index([userId, createdAt])
   @@map("audits")
+}
+
+// ─── Contabilidad SDD-03 ────────────────────────────────────────────────────
+
+model Account {
+  id             String        @id @default(uuid())
+  clinicId       String
+  parentId       String?
+  code           String
+  name           String
+  level          Int
+  type           AccountType
+  normalBalance  NormalBalance
+  allowMovements Boolean       @default(false)
+  isSystem       Boolean       @default(false)
+  isActive       Boolean       @default(true)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  clinic         Clinic              @relation(fields: [clinicId], references: [id])
+  parent         Account?            @relation("AccountHierarchy", fields: [parentId], references: [id])
+  children       Account[]           @relation("AccountHierarchy")
+  journalLines   JournalEntryLine[]
+  bankAccounts   BankAccount[]
+  debitMappings  AccountingMapping[] @relation("DebitAccount")
+  creditMappings AccountingMapping[] @relation("CreditAccount")
+
+  @@unique([clinicId, code])
+  @@index([clinicId, type, allowMovements])
+  @@map("accounts")
+}
+
+model FiscalYear {
+  id        String   @id @default(uuid())
+  clinicId  String
+  year      Int
+  name      String
+  startDate DateTime @db.Date
+  endDate   DateTime @db.Date
+  isClosed  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  clinic  Clinic         @relation(fields: [clinicId], references: [id])
+  periods FiscalPeriod[]
+
+  @@unique([clinicId, year])
+  @@map("fiscal_years")
+}
+
+model FiscalPeriod {
+  id           String             @id @default(uuid())
+  fiscalYearId String
+  clinicId     String
+  month        Int
+  name         String
+  startDate    DateTime           @db.Date
+  endDate      DateTime           @db.Date
+  status       FiscalPeriodStatus @default(OPEN)
+  closedById   String?
+  closedAt     DateTime?
+
+  fiscalYear     FiscalYear     @relation(fields: [fiscalYearId], references: [id], onDelete: Cascade)
+  clinic         Clinic         @relation(fields: [clinicId], references: [id])
+  journalEntries JournalEntry[]
+
+  @@unique([clinicId, startDate])
+  @@index([clinicId, status])
+  @@map("fiscal_periods")
+}
+
+model CostCenter {
+  id        String   @id @default(uuid())
+  clinicId  String
+  code      String
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  clinic       Clinic             @relation(fields: [clinicId], references: [id])
+  journalLines JournalEntryLine[]
+
+  @@unique([clinicId, code])
+  @@map("cost_centers")
+}
+
+model JournalEntry {
+  id              String             @id @default(uuid())
+  clinicId        String
+  fiscalPeriodId  String
+  entryNumber     String
+  category        VoucherCategory
+  entryDate       DateTime           @db.Date
+  description     String
+  reference       String?
+  sourceType      JournalSourceType  @default(MANUAL)
+  sourceId        String?
+  status          JournalEntryStatus @default(DRAFT)
+  totalDebit      Decimal            @db.Decimal(14, 2)
+  totalCredit     Decimal            @db.Decimal(14, 2)
+  createdById     String
+  postedById      String?
+  postedAt        DateTime?
+  reversedEntryId String?            @unique
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  clinic         Clinic             @relation(fields: [clinicId], references: [id])
+  fiscalPeriod   FiscalPeriod       @relation(fields: [fiscalPeriodId], references: [id])
+  createdBy      User               @relation("JournalCreator", fields: [createdById], references: [id])
+  postedBy       User?              @relation("JournalPoster", fields: [postedById], references: [id])
+  reversedEntry  JournalEntry?      @relation("JournalReversal", fields: [reversedEntryId], references: [id])
+  reversedBy     JournalEntry?      @relation("JournalReversal")
+  lines          JournalEntryLine[]
+  paymentReceipt PaymentReceipt?
+  cashVoucher    CashVoucher?
+
+  @@unique([clinicId, entryNumber])
+  @@index([clinicId, entryDate, status])
+  @@index([sourceType, sourceId])
+  @@map("journal_entries")
+}
+
+model JournalEntryLine {
+  id             String  @id @default(uuid())
+  journalEntryId String
+  lineNumber     Int
+  accountId      String
+  costCenterId   String?
+  description    String?
+  debit          Decimal @default(0) @db.Decimal(14, 2)
+  credit         Decimal @default(0) @db.Decimal(14, 2)
+
+  journalEntry JournalEntry @relation(fields: [journalEntryId], references: [id], onDelete: Cascade)
+  account      Account      @relation(fields: [accountId], references: [id])
+  costCenter   CostCenter?  @relation(fields: [costCenterId], references: [id])
+
+  @@index([accountId])
+  @@map("journal_entry_lines")
+}
+
+model AccountingMapping {
+  id              String              @id @default(uuid())
+  clinicId        String
+  eventCode       AccountingEventCode
+  debitAccountId  String
+  creditAccountId String
+  description     String
+  isActive        Boolean             @default(true)
+
+  clinic        Clinic  @relation(fields: [clinicId], references: [id])
+  debitAccount  Account @relation("DebitAccount", fields: [debitAccountId], references: [id])
+  creditAccount Account @relation("CreditAccount", fields: [creditAccountId], references: [id])
+
+  @@unique([clinicId, eventCode])
+  @@map("accounting_mappings")
+}
+
+model BankAccount {
+  id             String   @id @default(uuid())
+  clinicId       String
+  accountId      String
+  bankName       String
+  accountNumber  String
+  currency       String   @default("BOB")
+  currentBalance Decimal  @default(0) @db.Decimal(14, 2)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  clinic          Clinic               @relation(fields: [clinicId], references: [id])
+  account         Account              @relation(fields: [accountId], references: [id])
+  reconciliations BankReconciliation[]
+
+  @@unique([clinicId, accountNumber])
+  @@map("bank_accounts")
+}
+
+model BankReconciliation {
+  id               String   @id @default(uuid())
+  bankAccountId    String
+  clinicId         String
+  periodEnd        DateTime @db.Date
+  statementBalance Decimal  @db.Decimal(14, 2)
+  bookBalance      Decimal  @db.Decimal(14, 2)
+  difference       Decimal  @db.Decimal(14, 2)
+  notes            String?
+  reconciledById   String
+  createdAt        DateTime @default(now())
+
+  bankAccount  BankAccount @relation(fields: [bankAccountId], references: [id])
+  clinic       Clinic      @relation(fields: [clinicId], references: [id])
+  reconciledBy User        @relation(fields: [reconciledById], references: [id])
+
+  @@map("bank_reconciliations")
+}
+
+model AccountsReceivable {
+  id                  String                  @id @default(uuid())
+  clinicId            String
+  patientId           String?
+  insuranceProviderId String?
+  serviceOrderId      String?
+  documentNumber      String
+  issueDate           DateTime                @db.Date
+  dueDate             DateTime                @db.Date
+  originalAmount      Decimal                 @db.Decimal(12, 2)
+  paidAmount          Decimal                 @default(0) @db.Decimal(12, 2)
+  balance             Decimal                 @db.Decimal(12, 2)
+  status              ReceivablePayableStatus @default(OPEN)
+  notes               String?
+  createdAt           DateTime                @default(now())
+  updatedAt           DateTime                @updatedAt
+
+  clinic            Clinic             @relation(fields: [clinicId], references: [id])
+  patient           Patient?           @relation(fields: [patientId], references: [id])
+  insuranceProvider InsuranceProvider? @relation(fields: [insuranceProviderId], references: [id])
+  serviceOrder      ServiceOrder?      @relation(fields: [serviceOrderId], references: [id])
+
+  @@index([clinicId, status, dueDate])
+  @@index([serviceOrderId])
+  @@map("accounts_receivable")
+}
+
+model AccountsPayable {
+  id             String                  @id @default(uuid())
+  clinicId       String
+  supplierId     String?
+  doctorId       String?
+  documentNumber String
+  issueDate      DateTime                @db.Date
+  dueDate        DateTime                @db.Date
+  originalAmount Decimal                 @db.Decimal(12, 2)
+  paidAmount     Decimal                 @default(0) @db.Decimal(12, 2)
+  balance        Decimal                 @db.Decimal(12, 2)
+  status         ReceivablePayableStatus @default(OPEN)
+  notes          String?
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+
+  clinic   Clinic    @relation(fields: [clinicId], references: [id])
+  supplier Supplier? @relation(fields: [supplierId], references: [id])
+  doctor   User?     @relation("DoctorPayables", fields: [doctorId], references: [id])
+
+  @@index([clinicId, status, dueDate])
+  @@map("accounts_payable")
 }

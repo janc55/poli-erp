@@ -18,7 +18,7 @@ export default function DashboardPage() {
   }, []);
 
   const cards = [
-    { label: 'Atendidos hoy', value: stats?.patientsToday ?? '—', color: 'bg-blue-50 text-blue-700' },
+    { label: 'Atendidos hoy', value: stats?.patientsToday ?? '—', color: 'bg-primary-50 text-primary-700' },
     { label: 'Citas hoy', value: stats?.appointmentsToday ?? '—', color: 'bg-green-50 text-green-700' },
     { label: 'En cola OPD', value: stats?.waitingQueue ?? '—', color: 'bg-amber-50 text-amber-700' },
     { label: 'Facturas pendientes', value: stats?.pendingBilling ?? '—', color: 'bg-red-50 text-red-700' },

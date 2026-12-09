@@ -1,15 +1,17 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Phone, RefreshCw, Building2, Maximize2 } from 'lucide-react';
 import { api } from '@/lib/api/client';
+import { createQueueSocket } from '@/lib/socket';
 import { cn } from '@/lib/utils';
 import { statusColor, statusLabel, calculateAge } from '@/lib/format';
 import { useAuth } from '@/hooks/useAuth';
 
 interface QueueItem {
   id: string;
+  appointmentId?: string;
   queueNumber?: number;
   turnNumber?: number;
   turn?: number;
@@ -34,6 +36,15 @@ interface Room {
   roomName?: string;
   occupied?: boolean;
   isOccupied?: boolean;
+  current?:
+    | {
+        patient?: QueueItem['patient'];
+        doctor?: QueueItem['doctor'];
+        queueNumber?: number;
+        turnNumber?: number;
+        turn?: number;
+      }
+    | null;
   currentPatient?: QueueItem['patient'];
   patient?: QueueItem['patient'];
   doctor?: QueueItem['doctor'];
@@ -59,6 +70,7 @@ function extractList(data: unknown): QueueItem[] {
     const apt = item.appointment;
     return {
       id: item.id,
+      appointmentId: apt?.id ?? item.appointmentId,
       turnNumber: item.turnNumber ?? item.queueNumber ?? item.turn,
       queueNumber: item.turnNumber ?? item.queueNumber ?? item.turn,
       turn: item.turnNumber ?? item.queueNumber ?? item.turn,
@@ -73,17 +85,18 @@ function extractList(data: unknown): QueueItem[] {
 }
 
 export default function QueueLivePage() {
-  const { user } = useAuth();
+  const { user, accessToken } = useAuth();
   const [items, setItems] = useState<QueueItem[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [changed, setChanged] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState<Record<string, boolean>>({});
+  const [socketConnected, setSocketConnected] = useState(false);
   const lastSigRef = useRef<string>('');
   const lastRoomSigRef = useRef<string>('');
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
     setLoading((p) => ({ ...p, list: true }));
     try {
       const [q, o] = await Promise.allSettled([
@@ -118,7 +131,12 @@ export default function QueueLivePage() {
       if (o.status === 'fulfilled') {
         const list = Array.isArray(o.value.data) ? (o.value.data as Room[]) : [];
         setRooms(list);
-        const sig = list.map((r) => `${r.id ?? r.name ?? ''}:${r.occupied ? 1 : 0}:${r.currentPatient?.id ?? r.patient?.id ?? ''}`).join('|');
+        const sig = list
+          .map(
+            (r) =>
+              `${r.id ?? r.name ?? ''}:${Boolean(r.occupied ?? r.isOccupied) ? 1 : 0}:${r.current?.patient?.id ?? r.currentPatient?.id ?? r.patient?.id ?? ''}`,
+          )
+          .join('|');
         if (lastRoomSigRef.current && lastRoomSigRef.current !== sig) {
           setLoading((p) => ({ ...p, occ: true }));
           setTimeout(() => setLoading((p) => ({ ...p, occ: false })), 800);
@@ -131,13 +149,33 @@ export default function QueueLivePage() {
     } finally {
       setLoading((p) => ({ ...p, list: false }));
     }
-  }
+  }, []);
 
   useEffect(() => {
-    refresh();
-    const id = setInterval(refresh, 5000);
-    return () => clearInterval(id);
-  }, []);
+    void refresh();
+    const interval = setInterval(() => {
+      // Fallback si el WebSocket no está disponible; con socket sano el
+      // evento queue:updated invalida los datos inmediatamente.
+      void refresh();
+    }, socketConnected ? 30_000 : 5_000);
+    return () => clearInterval(interval);
+  }, [refresh, socketConnected]);
+
+  useEffect(() => {
+    if (!accessToken) return;
+
+    const socket = createQueueSocket(accessToken);
+    socket.on('connect', () => setSocketConnected(true));
+    socket.on('disconnect', () => setSocketConnected(false));
+    socket.on('queue:updated', () => {
+      void refresh();
+    });
+    socket.on('connect_error', () => setSocketConnected(false));
+
+    return () => {
+      socket.disconnect();
+    };
+  }, [accessToken, refresh]);
 
   const grouped = useMemo(() => {
     const map = new Map<string, { id: string; name: string; items: QueueItem[] }>();
@@ -194,7 +232,9 @@ export default function QueueLivePage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Cola OPD en vivo</h1>
-          <p className="text-sm text-slate-500">Pantalla de turnos — auto-actualiza cada 5 segundos</p>
+          <p className="text-sm text-slate-500">
+            Pantalla de turnos — {socketConnected ? 'tiempo real' : 'respaldo cada 5 s'}
+          </p>
         </div>
         <div className="flex items-center gap-3">
           <PillStat label="En espera" value={totals.waiting} color="bg-amber-100 text-amber-700" />
@@ -248,7 +288,7 @@ export default function QueueLivePage() {
                         {it.queueNumber ?? it.turn ?? '—'}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <Link href={`/appointments/${it.id}`}
+                        <Link href={`/appointments/${it.appointmentId ?? it.id}`}
                           className="block truncate text-lg font-semibold text-slate-900 hover:text-primary-700">
                           {nameOf(it.patient)}
                         </Link>
@@ -295,8 +335,14 @@ export default function QueueLivePage() {
             ) : rooms.map((r, idx) => {
               const name = (r.name ?? r.roomName ?? r.number ?? 'Consultorio') as string;
               const occupied = Boolean(r.occupied ?? r.isOccupied);
-              const patient = r.currentPatient ?? r.patient;
-              const doctor = r.doctor;
+              const patient = r.current?.patient ?? r.currentPatient ?? r.patient;
+              const doctor = r.current?.doctor ?? r.doctor;
+              const queueNumber =
+                r.current?.queueNumber ??
+                r.current?.turnNumber ??
+                r.current?.turn ??
+                r.queueNumber ??
+                r.turn;
               return (
                 <div key={(r.id as string) ?? `${name}-${idx}`}
                   className={cn(
@@ -319,8 +365,8 @@ export default function QueueLivePage() {
                     {occupied && patient ? (
                       <div className="space-y-1">
                         <p className="truncate text-sm font-medium text-slate-900">{nameOf(patient)}</p>
-                        {(r.queueNumber ?? r.turn) != null && (
-                          <p className="text-xs text-slate-500">Turno #{r.queueNumber ?? r.turn}</p>
+                        {queueNumber != null && (
+                          <p className="text-xs text-slate-500">Turno #{queueNumber}</p>
                         )}
                       </div>
                     ) : (

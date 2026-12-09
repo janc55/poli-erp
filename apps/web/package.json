@@ -4,29 +4,45 @@
   "private": true,
   "scripts": {
     "dev": "dotenv -e ../../.env -- next dev --port 3000",
-    "build": "dotenv -e ../../.env -- next build",
-    "start": "dotenv -e ../../.env -- next start",
-    "lint": "dotenv -e ../../.env -- next lint",
-    "test": "echo \"Tests not configured yet\""
+    "build": "next build",
+    "build:local": "dotenv -e ../../.env -- next build",
+    "start": "next start -H 0.0.0.0 -p 3000",
+    "start:local": "dotenv -e ../../.env -- next start -H 0.0.0.0 -p 3000",
+    "lint": "next lint",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
+    "@hookform/resolvers": "^7.0.10",
     "@poli-erp/shared": "workspace:*",
+    "@tanstack/react-query": "^5.108.4",
     "clsx": "^2.1.1",
+    "jose": "^5.9.6",
     "lucide-react": "^0.469.0",
-    "next": "^14.2.21",
-    "next-auth": "^4.24.11",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "tailwind-merge": "^2.6.0"
+    "next": "^15.5.29",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-hook-form": "^7.92.0",
+    "socket.io-client": "^4.8.4",
+    "tailwind-merge": "^2.6.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@vitejs/plugin-react": "^6.3.1",
     "@types/node": "^22.10.2",
-    "@types/react": "^18.3.18",
-    "@types/react-dom": "^18.3.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.1.0",
     "autoprefixer": "^10.4.20",
     "dotenv-cli": "^7.4.4",
+    "eslint": "^8.57.1",
+    "eslint-config-next": "^15.5.29",
+    "jsdom": "^25.0.1",
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.17",
-    "typescript": "^5.7.2"
+    "typescript": "^5.7.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
   }
 }

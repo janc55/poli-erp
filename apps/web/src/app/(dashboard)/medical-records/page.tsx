@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useState, Suspense } from 'react';
+import { useEffect, useRef, useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ChevronLeft, ChevronRight, FileText, Plus, Search, X, Check } from 'lucide-react';
 import { api } from '@/lib/api/client';
 import { formatDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { Modal } from '@/components/ui/modal';
 
 interface Patient {
   id: string;
@@ -35,6 +36,7 @@ interface MedicalRecord {
   reason?: string;
   signed?: boolean;
   isSigned?: boolean;
+  signedAt?: string;
   diagnoses?: Cie10Item[];
   diagnosticos?: Cie10Item[];
 }
@@ -84,37 +86,7 @@ function recordDiagnoses(r: MedicalRecord): Cie10Item[] {
 }
 
 function recordSigned(r: MedicalRecord) {
-  return Boolean(r.signed ?? r.isSigned);
-}
-
-function Modal({
-  open,
-  onClose,
-  title,
-  children,
-  size = 'md',
-}: {
-  open: boolean;
-  onClose: () => void;
-  title: string;
-  children: React.ReactNode;
-  size?: 'md' | 'lg' | 'xl';
-}) {
-  if (!open) return null;
-  const sizes = { md: 'max-w-xl', lg: 'max-w-3xl', xl: 'max-w-5xl' };
-  return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4">
-      <div className={cn('mt-10 w-full rounded-xl bg-white shadow-xl', sizes[size])}>
-        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-          <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
-          <button onClick={onClose} className="rounded p-1 text-slate-500 hover:bg-slate-100">
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-        <div className="px-6 py-5">{children}</div>
-      </div>
-    </div>
-  );
+  return Boolean(r.signedAt || r.signed || r.isSigned);
 }
 
 function MedicalRecordsContent() {
@@ -138,22 +110,14 @@ function MedicalRecordsContent() {
         limit: 10,
         ...(search ? { search } : {}),
       });
-      const data = (res.data ?? []) as unknown as MedicalRecord[] | PaginatedData<MedicalRecord>;
-      if (Array.isArray(data)) {
-        setRecords(data);
-        setTotal(data.length);
-        setTotalPages(1);
-      } else if (data && Array.isArray((data as PaginatedData<MedicalRecord>).items)) {
-        const p = data as PaginatedData<MedicalRecord>;
-        setRecords(p.items);
-        setTotal(p.meta?.total ?? p.items.length);
-        setTotalPages(p.meta?.totalPages ?? 1);
-      } else {
-        setRecords([]);
-      }
+      setRecords((res.data ?? []) as unknown as MedicalRecord[]);
+      setTotal(res.meta?.total ?? res.data?.length ?? 0);
+      setTotalPages(res.meta?.totalPages ?? 1);
     } catch (e) {
       console.error(e);
       setRecords([]);
+      setTotal(0);
+      setTotalPages(1);
     } finally {
       setLoading(false);
     }
@@ -249,7 +213,7 @@ function MedicalRecordsContent() {
                         {recordDiagnoses(r).slice(0, 3).map((d, i) => (
                           <span
                             key={i}
-                            className="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700"
+                            className="rounded-full bg-primary-50 px-2 py-0.5 text-xs font-medium text-primary-700"
                           >
                             {d.cie10Code?.code ?? d.code}
                           </span>
@@ -338,11 +302,6 @@ export default function MedicalRecordsPage() {
   );
 }
 
-interface PaginatedData<T> {
-  items: T[];
-  meta?: { total: number; page: number; limit: number; totalPages: number };
-}
-
 function NewRecordModal({
   open,
   onClose,
@@ -362,6 +321,7 @@ function NewRecordModal({
   const [appointment, setAppointment] = useState<Appointment | null>(null);
   const [appointmentOptions, setAppointmentOptions] = useState<Appointment[]>([]);
   const [loadingAppts, setLoadingAppts] = useState(false);
+  const initialLoadedRef = useRef<string | null>(null);
 
   const [fecha, setFecha] = useState(() => new Date().toISOString().slice(0, 16));
   const [motivo, setMotivo] = useState('');
@@ -408,7 +368,14 @@ function NewRecordModal({
   }, [patientQuery, open]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      initialLoadedRef.current = null;
+      return;
+    }
+    const initialKey = initialAppointmentId ?? initialPatientId;
+    if (!initialKey || initialLoadedRef.current === initialKey) return;
+    initialLoadedRef.current = initialKey;
+
     if (initialAppointmentId) {
       api.appointments.get(initialAppointmentId)
         .then((res) => {
@@ -422,7 +389,7 @@ function NewRecordModal({
           }
         })
         .catch(() => {});
-    } else if (initialPatientId && !patient) {
+    } else if (initialPatientId) {
       api.patients.get(initialPatientId).then((res) => {
         if (res.data) setPatient(res.data as Patient);
       }).catch(() => {});
@@ -721,15 +688,15 @@ function NewRecordModal({
               {diagnosticos.map((d, i) => (
                 <span
                   key={d.code}
-                  className="inline-flex items-center gap-2 rounded-full bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700"
+                  className="inline-flex items-center gap-2 rounded-full bg-primary-50 px-3 py-1 text-xs font-medium text-primary-700"
                 >
-                  {i === 0 ? <span className="text-blue-500">(P)</span> : null}
+                  {i === 0 ? <span className="text-primary-500">(P)</span> : null}
                   <span className="font-mono">{d.code}</span>
                   <span className="max-w-xs truncate">{d.description}</span>
                   <button
                     type="button"
                     onClick={() => removeDiagnostico(d.code)}
-                    className="text-blue-500 hover:text-red-600"
+                    className="text-primary-500 hover:text-red-600"
                   >
                     <X className="h-3 w-3" />
                   </button>

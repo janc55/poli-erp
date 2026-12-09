@@ -64,6 +64,36 @@ describe('PatientsService', () => {
       expect(result.meta.total).toBe(1);
       expect(mockPrisma.patient.findMany).toHaveBeenCalled();
     });
+
+    it('orders by a whitelisted field', async () => {
+      await service.findAll('clinic-1', {
+        page: 1,
+        limit: 10,
+        sortBy: 'firstName',
+        sortOrder: 'desc',
+      });
+
+      expect(mockPrisma.patient.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderBy: { firstName: 'desc' },
+        }),
+      );
+    });
+
+    it('falls back to lastName for non-whitelisted sort fields', async () => {
+      await service.findAll('clinic-1', {
+        page: 1,
+        limit: 10,
+        sortBy: 'password',
+        sortOrder: 'desc',
+      });
+
+      expect(mockPrisma.patient.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderBy: { lastName: 'desc' },
+        }),
+      );
+    });
   });
 
   describe('findOne', () => {
@@ -82,7 +112,7 @@ describe('PatientsService', () => {
   describe('create', () => {
     it('creates a new patient', async () => {
       mockPrisma.patient.findFirst.mockResolvedValueOnce(null);
-      const result = await service.create('clinic-1', {
+      const result = await service.create('clinic-1', 'actor-1', {
         dni: '00199999999',
         firstName: 'Ana',
         lastName: 'Gómez',
@@ -96,7 +126,7 @@ describe('PatientsService', () => {
 
     it('throws Conflict if DNI already exists', async () => {
       await expect(
-        service.create('clinic-1', {
+        service.create('clinic-1', 'actor-1', {
           dni: '00112345678',
           firstName: 'X',
           lastName: 'Y',
@@ -110,7 +140,7 @@ describe('PatientsService', () => {
 
   describe('deactivate', () => {
     it('soft-deletes patient', async () => {
-      const result = await service.deactivate('clinic-1', 'p-1');
+      const result = await service.deactivate('clinic-1', 'actor-1', 'p-1');
       expect(result.success).toBe(true);
       expect(mockPrisma.patient.update).toHaveBeenCalledWith(
         expect.objectContaining({

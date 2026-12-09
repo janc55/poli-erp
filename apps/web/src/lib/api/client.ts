@@ -1,8 +1,20 @@
 import type {
   ApiResponse,
+  AppointmentSummary,
+  AuthUser,
+  DoctorSummary,
   LoginRequest,
   LoginResponse,
+  MedicalRecordSummary,
+  MedicalRecordVersionSummary,
   PaginatedResponse,
+  Patient,
+  PatientSummary,
+  QueueEntrySummary,
+  RoomOccupancy,
+  RoomSummary,
+  SpecialtySummary,
+  UserSummary,
 } from '@poli-erp/shared';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
@@ -91,6 +103,11 @@ async function refreshAccessToken(): Promise<boolean> {
     const data = (await res.json()) as { accessToken: string };
     localStorage.setItem('accessToken', data.accessToken);
     setAccessCookie(data.accessToken);
+    window.dispatchEvent(
+      new CustomEvent('poli-auth-refreshed', {
+        detail: { accessToken: data.accessToken },
+      }),
+    );
     return true;
   } catch {
     return false;
@@ -106,9 +123,14 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(data),
       }, false),
-    me: () => rawRequest<ApiResponse<unknown>>('/auth/me'),
+    me: () => rawRequest<AuthUser>('/auth/me'),
+    logout: (refreshToken: string) =>
+      rawRequest<{ message: string }>('/auth/logout', {
+        method: 'POST',
+        body: JSON.stringify({ refreshToken }),
+      }),
     changePassword: (currentPassword: string, newPassword: string) =>
-      rawRequest<ApiResponse<{ message: string }>>('/auth/change-password', {
+      rawRequest<{ message: string }>('/auth/change-password', {
         method: 'POST',
         body: JSON.stringify({ currentPassword, newPassword }),
       }),
@@ -117,19 +139,21 @@ export const api = {
   // Patients
   patients: {
     list: (params?: Record<string, string | number>) =>
-      rawRequest<ApiResponse<unknown[]>>(
+      rawRequest<PaginatedResponse<PatientSummary>>(
         `/patients${params ? '?' + new URLSearchParams(params as Record<string, string>).toString() : ''}`,
       ),
     search: (q: string) =>
-      rawRequest<ApiResponse<unknown[]>>(`/patients/search?q=${encodeURIComponent(q)}`),
-    get: (id: string) => rawRequest<ApiResponse<unknown>>(`/patients/${id}`),
-    create: (data: unknown) =>
-      rawRequest<ApiResponse<unknown>>('/patients', {
+      rawRequest<ApiResponse<PatientSummary[]>>(
+        `/patients/search?q=${encodeURIComponent(q)}`,
+      ),
+    get: (id: string) => rawRequest<ApiResponse<Patient>>(`/patients/${id}`),
+    create: (data: object) =>
+      rawRequest<ApiResponse<Patient>>('/patients', {
         method: 'POST',
         body: JSON.stringify(data),
       }),
-    update: (id: string, data: unknown) =>
-      rawRequest<ApiResponse<unknown>>(`/patients/${id}`, {
+    update: (id: string, data: object) =>
+      rawRequest<ApiResponse<Patient>>(`/patients/${id}`, {
         method: 'PUT',
         body: JSON.stringify(data),
       }),
@@ -138,29 +162,47 @@ export const api = {
         method: 'PATCH',
       }),
     timeline: (id: string) =>
-      rawRequest<ApiResponse<unknown>>(`/patients/${id}/timeline`),
+      rawRequest<
+        ApiResponse<{
+          appointments: unknown[];
+          medicalRecords: unknown[];
+          billings: unknown[];
+        }>
+      >(`/patients/${id}/timeline`),
   },
 
   // Appointments
   appointments: {
     list: (params?: Record<string, string | number>) =>
-      rawRequest<ApiResponse<unknown[]>>(
+      rawRequest<PaginatedResponse<AppointmentSummary>>(
         `/appointments${params ? '?' + new URLSearchParams(params as Record<string, string>).toString() : ''}`,
       ),
-    today: () => rawRequest<ApiResponse<unknown>>('/appointments/today'),
-    get: (id: string) => rawRequest<ApiResponse<unknown>>(`/appointments/${id}`),
+    today: () =>
+      rawRequest<
+        ApiResponse<AppointmentSummary[]> & {
+          summary?: Record<string, number>;
+        }
+      >('/appointments/today'),
+    get: (id: string) =>
+      rawRequest<ApiResponse<AppointmentSummary>>(`/appointments/${id}`),
     availability: (doctorId: string, date: string) =>
-      rawRequest<ApiResponse<unknown>>(
-        `/appointments/availability?doctorId=${doctorId}&date=${date}`,
-      ),
-    waitingList: () => rawRequest<ApiResponse<unknown>>('/appointments/waiting-list'),
-    create: (data: unknown) =>
-      rawRequest<ApiResponse<unknown>>('/appointments', {
+      rawRequest<
+        ApiResponse<{
+          date: string;
+          isHoliday: boolean;
+          schedules: unknown[];
+          bookedAppointments: unknown[];
+        }>
+      >(`/appointments/availability?doctorId=${doctorId}&date=${date}`),
+    waitingList: () =>
+      rawRequest<ApiResponse<AppointmentSummary[]>>('/appointments/waiting-list'),
+    create: (data: object) =>
+      rawRequest<ApiResponse<AppointmentSummary>>('/appointments', {
         method: 'POST',
         body: JSON.stringify(data),
       }),
-    update: (id: string, data: unknown) =>
-      rawRequest<ApiResponse<unknown>>(`/appointments/${id}`, {
+    update: (id: string, data: object) =>
+      rawRequest<ApiResponse<AppointmentSummary>>(`/appointments/${id}`, {
         method: 'PUT',
         body: JSON.stringify(data),
       }),
@@ -183,10 +225,11 @@ export const api = {
   // Queue
   queue: {
     list: (specialtyId?: string) =>
-      rawRequest<ApiResponse<unknown[]>>(
+      rawRequest<ApiResponse<QueueEntrySummary[]>>(
         `/queue${specialtyId ? `?specialtyId=${specialtyId}` : ''}`,
       ),
-    occupancy: () => rawRequest<ApiResponse<unknown[]>>('/queue/occupancy'),
+    occupancy: () =>
+      rawRequest<ApiResponse<RoomOccupancy[]>>('/queue/occupancy'),
     call: (id: string) => rawRequest(`/queue/${id}/call`, { method: 'POST' }),
     complete: (id: string, notes?: string) =>
       rawRequest(`/queue/${id}/complete`, {
@@ -203,21 +246,26 @@ export const api = {
   // Medical Records
   medicalRecords: {
     list: (params?: Record<string, string | number>) =>
-      rawRequest<ApiResponse<unknown[]>>(
+      rawRequest<PaginatedResponse<MedicalRecordSummary>>(
         `/medical-records${params ? '?' + new URLSearchParams(params as Record<string, string>).toString() : ''}`,
       ),
-    get: (id: string) => rawRequest<ApiResponse<unknown>>(`/medical-records/${id}`),
+    get: (id: string) =>
+      rawRequest<ApiResponse<MedicalRecordSummary>>(`/medical-records/${id}`),
     byPatient: (patientId: string) =>
-      rawRequest<ApiResponse<unknown[]>>(`/medical-records/patient/${patientId}`),
+      rawRequest<ApiResponse<MedicalRecordSummary[]>>(
+        `/medical-records/patient/${patientId}`,
+      ),
     versions: (id: string) =>
-      rawRequest<ApiResponse<unknown[]>>(`/medical-records/${id}/versions`),
-    create: (data: unknown) =>
-      rawRequest<ApiResponse<unknown>>('/medical-records', {
+      rawRequest<ApiResponse<MedicalRecordVersionSummary[]>>(
+        `/medical-records/${id}/versions`,
+      ),
+    create: (data: object) =>
+      rawRequest<ApiResponse<MedicalRecordSummary>>('/medical-records', {
         method: 'POST',
         body: JSON.stringify(data),
       }),
-    update: (id: string, data: unknown) =>
-      rawRequest<ApiResponse<unknown>>(`/medical-records/${id}`, {
+    update: (id: string, data: object) =>
+      rawRequest<ApiResponse<MedicalRecordSummary>>(`/medical-records/${id}`, {
         method: 'PUT',
         body: JSON.stringify(data),
       }),
@@ -254,6 +302,69 @@ export const api = {
       }),
   },
 
+  // Service catalog
+  serviceCatalog: {
+    list: (params?: Record<string, string | number>) =>
+      rawRequest<PaginatedResponse<unknown>>(
+        `/service-catalog${params ? '?' + new URLSearchParams(params as Record<string, string>).toString() : ''}`,
+      ),
+    get: (id: string) => rawRequest<ApiResponse<unknown>>(`/service-catalog/${id}`),
+  },
+
+  // Service orders
+  serviceOrders: {
+    list: (params?: Record<string, string | number>) =>
+      rawRequest<PaginatedResponse<unknown>>(
+        `/service-orders${params ? '?' + new URLSearchParams(params as Record<string, string>).toString() : ''}`,
+      ),
+    get: (id: string) =>
+      rawRequest<ApiResponse<unknown>>(`/service-orders/${id}`),
+    create: (data: unknown) =>
+      rawRequest<ApiResponse<unknown> & { order?: unknown }>('/service-orders', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    fromAppointment: (appointmentId: string, data: unknown = {}) =>
+      rawRequest<ApiResponse<unknown>>(
+        `/service-orders/from-appointment/${appointmentId}`,
+        { method: 'POST', body: JSON.stringify(data) },
+      ),
+    fromLabOrder: (labOrderId: string, data: unknown = {}) =>
+      rawRequest<ApiResponse<unknown>>(
+        `/service-orders/from-lab-order/${labOrderId}`,
+        { method: 'POST', body: JSON.stringify(data) },
+      ),
+    fromPrescription: (prescriptionId: string, data: unknown = {}) =>
+      rawRequest<ApiResponse<unknown>>(
+        `/service-orders/from-prescription/${prescriptionId}`,
+        { method: 'POST', body: JSON.stringify(data) },
+      ),
+    cancel: (id: string, reason: string) =>
+      rawRequest<ApiResponse<unknown>>(`/service-orders/${id}/cancel`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      }),
+  },
+
+  // Receipts
+  receipts: {
+    list: (params?: Record<string, string | number>) =>
+      rawRequest<PaginatedResponse<unknown>>(
+        `/receipts${params ? '?' + new URLSearchParams(params as Record<string, string>).toString() : ''}`,
+      ),
+    get: (id: string) => rawRequest<ApiResponse<unknown>>(`/receipts/${id}`),
+    create: (data: unknown) =>
+      rawRequest<ApiResponse<unknown> & { order?: unknown }>('/receipts', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    voidReceipt: (id: string, reason: string) =>
+      rawRequest<ApiResponse<unknown>>(`/receipts/${id}/void`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      }),
+  },
+
   // Cash sessions
   cash: {
     list: () => rawRequest<ApiResponse<unknown[]>>('/cash-sessions'),
@@ -270,24 +381,57 @@ export const api = {
         body: JSON.stringify(data),
       }),
     report: (id: string) =>
-      rawRequest<ApiResponse<unknown>>(`/cash-sessions/${id}/report`),
+      rawRequest<ApiResponse<unknown> & { summary?: unknown }>(
+        `/cash-sessions/${id}/report`,
+      ),
+    vouchers: (sessionId: string) =>
+      rawRequest<ApiResponse<unknown[]>>(`/cash-sessions/${sessionId}/vouchers`),
+    createVoucher: (sessionId: string, data: unknown) =>
+      rawRequest<ApiResponse<unknown>>(`/cash-sessions/${sessionId}/vouchers`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    voidVoucher: (voucherId: string, reason: string) =>
+      rawRequest<ApiResponse<unknown>>(
+        `/cash-sessions/vouchers/${voucherId}/void`,
+        { method: 'POST', body: JSON.stringify({ reason }) },
+      ),
+  },
+
+  // Clinic settings
+  clinic: {
+    settings: () => rawRequest<ApiResponse<unknown>>('/clinic/settings'),
+    updateSettings: (data: unknown) =>
+      rawRequest<ApiResponse<unknown>>('/clinic/settings', {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+  },
+
+  // Patient documents
+  documents: {
+    byPatient: (patientId: string) =>
+      rawRequest<ApiResponse<unknown[]>>(`/documents/patient/${patientId}`),
+    remove: (id: string) =>
+      rawRequest<ApiResponse<unknown>>(`/documents/${id}`, { method: 'DELETE' }),
   },
 
   // Users
   users: {
     list: (params?: Record<string, string | number>) =>
-      rawRequest<ApiResponse<unknown[]>>(
+      rawRequest<PaginatedResponse<UserSummary>>(
         `/users${params ? '?' + new URLSearchParams(params as Record<string, string>).toString() : ''}`,
       ),
-    doctors: () => rawRequest<ApiResponse<unknown[]>>('/users/doctors'),
-    get: (id: string) => rawRequest<ApiResponse<unknown>>(`/users/${id}`),
-    create: (data: unknown) =>
-      rawRequest<ApiResponse<unknown>>('/users', {
+    doctors: () => rawRequest<ApiResponse<DoctorSummary[]>>('/users/doctors'),
+    get: (id: string) =>
+      rawRequest<ApiResponse<UserSummary>>(`/users/${id}`),
+    create: (data: object) =>
+      rawRequest<ApiResponse<UserSummary>>('/users', {
         method: 'POST',
         body: JSON.stringify(data),
       }),
-    update: (id: string, data: unknown) =>
-      rawRequest<ApiResponse<unknown>>(`/users/${id}`, {
+    update: (id: string, data: object) =>
+      rawRequest<ApiResponse<UserSummary>>(`/users/${id}`, {
         method: 'PUT',
         body: JSON.stringify(data),
       }),
@@ -299,7 +443,7 @@ export const api = {
 
   // Specialties
   specialties: {
-    list: () => rawRequest<ApiResponse<unknown[]>>('/specialties'),
+    list: () => rawRequest<ApiResponse<SpecialtySummary[]>>('/specialties'),
     create: (data: unknown) =>
       rawRequest('/specialties', { method: 'POST', body: JSON.stringify(data) }),
     update: (id: string, data: unknown) =>
@@ -310,7 +454,7 @@ export const api = {
 
   // Rooms
   rooms: {
-    list: () => rawRequest<ApiResponse<unknown[]>>('/rooms'),
+    list: () => rawRequest<ApiResponse<RoomSummary[]>>('/rooms'),
     create: (data: unknown) =>
       rawRequest('/rooms', { method: 'POST', body: JSON.stringify(data) }),
     update: (id: string, data: unknown) =>
@@ -411,6 +555,161 @@ export const api = {
       }),
   },
 
+  // Accounting
+  accounting: {
+    accounts: (params?: Record<string, string | number | boolean>) =>
+      rawRequest<ApiResponse<unknown[]>>(
+        `/accounting/accounts${params ? '?' + new URLSearchParams(params as Record<string, string>).toString() : ''}`,
+      ),
+    createAccount: (data: unknown) =>
+      rawRequest<ApiResponse<unknown>>('/accounting/accounts', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    updateAccount: (id: string, data: unknown) =>
+      rawRequest<ApiResponse<unknown>>(`/accounting/accounts/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+    seedAccounts: () =>
+      rawRequest<ApiResponse<unknown>>('/accounting/accounts/seed-default', {
+        method: 'POST',
+      }),
+    costCenters: () =>
+      rawRequest<ApiResponse<unknown[]>>('/accounting/cost-centers'),
+    createCostCenter: (data: unknown) =>
+      rawRequest<ApiResponse<unknown>>('/accounting/cost-centers', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    mappings: () => rawRequest<ApiResponse<unknown[]>>('/accounting/mappings'),
+    updateMapping: (eventCode: string, data: unknown) =>
+      rawRequest<ApiResponse<unknown>>(
+        `/accounting/mappings/${encodeURIComponent(eventCode)}`,
+        { method: 'PUT', body: JSON.stringify(data) },
+      ),
+    fiscalYears: () =>
+      rawRequest<ApiResponse<unknown[]>>('/accounting/fiscal-years'),
+    createFiscalYear: (data: unknown) =>
+      rawRequest<ApiResponse<unknown>>('/accounting/fiscal-years', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    closePeriod: (id: string, reason: string) =>
+      rawRequest<ApiResponse<unknown>>(`/accounting/periods/${id}/close`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      }),
+    reopenPeriod: (id: string, reason: string) =>
+      rawRequest<ApiResponse<unknown>>(`/accounting/periods/${id}/reopen`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      }),
+    journalEntries: {
+      list: (params?: Record<string, string | number>) =>
+        rawRequest<PaginatedResponse<unknown>>(
+          `/accounting/journal-entries${params ? '?' + new URLSearchParams(params as Record<string, string>).toString() : ''}`,
+        ),
+      get: (id: string) =>
+        rawRequest<ApiResponse<unknown>>(`/accounting/journal-entries/${id}`),
+      create: (data: unknown) =>
+        rawRequest<ApiResponse<unknown>>('/accounting/journal-entries', {
+          method: 'POST',
+          body: JSON.stringify(data),
+        }),
+      update: (id: string, data: unknown) =>
+        rawRequest<ApiResponse<unknown>>(`/accounting/journal-entries/${id}`, {
+          method: 'PUT',
+          body: JSON.stringify(data),
+        }),
+      post: (id: string) =>
+        rawRequest<ApiResponse<unknown>>(
+          `/accounting/journal-entries/${id}/post`,
+          { method: 'POST' },
+        ),
+      reverse: (id: string, reason: string) =>
+        rawRequest<ApiResponse<unknown>>(
+          `/accounting/journal-entries/${id}/reverse`,
+          { method: 'POST', body: JSON.stringify({ reason }) },
+        ),
+      remove: (id: string) =>
+        rawRequest<ApiResponse<unknown>>(`/accounting/journal-entries/${id}`, {
+          method: 'DELETE',
+        }),
+    },
+    receivables: {
+      list: (params?: Record<string, string | number>) =>
+        rawRequest<PaginatedResponse<unknown>>(
+          `/accounting/receivables${params ? '?' + new URLSearchParams(params as Record<string, string>).toString() : ''}`,
+        ),
+      create: (data: unknown) =>
+        rawRequest<ApiResponse<unknown>>('/accounting/receivables', {
+          method: 'POST',
+          body: JSON.stringify(data),
+        }),
+      pay: (id: string, data: unknown) =>
+        rawRequest<ApiResponse<unknown>>(`/accounting/receivables/${id}/pay`, {
+          method: 'POST',
+          body: JSON.stringify(data),
+        }),
+    },
+    payables: {
+      list: (params?: Record<string, string | number>) =>
+        rawRequest<PaginatedResponse<unknown>>(
+          `/accounting/payables${params ? '?' + new URLSearchParams(params as Record<string, string>).toString() : ''}`,
+        ),
+      create: (data: unknown) =>
+        rawRequest<ApiResponse<unknown>>('/accounting/payables', {
+          method: 'POST',
+          body: JSON.stringify(data),
+        }),
+      pay: (id: string, data: unknown) =>
+        rawRequest<ApiResponse<unknown>>(`/accounting/payables/${id}/pay`, {
+          method: 'POST',
+          body: JSON.stringify(data),
+        }),
+    },
+    bankAccounts: {
+      list: () => rawRequest<ApiResponse<unknown[]>>('/accounting/bank-accounts'),
+      create: (data: unknown) =>
+        rawRequest<ApiResponse<unknown>>('/accounting/bank-accounts', {
+          method: 'POST',
+          body: JSON.stringify(data),
+        }),
+      reconciliations: (id: string) =>
+        rawRequest<ApiResponse<unknown[]>>(
+          `/accounting/bank-accounts/${id}/reconciliations`,
+        ),
+      reconcile: (id: string, data: unknown) =>
+        rawRequest<ApiResponse<unknown>>(
+          `/accounting/bank-accounts/${id}/reconcile`,
+          { method: 'POST', body: JSON.stringify(data) },
+        ),
+    },
+    reports: {
+      generalLedger: (params: Record<string, string>) =>
+        rawRequest<ApiResponse<unknown>>(
+          `/accounting/reports/general-ledger?${new URLSearchParams(params).toString()}`,
+        ),
+      trialBalance: (params: Record<string, string>) =>
+        rawRequest<ApiResponse<unknown>>(
+          `/accounting/reports/trial-balance?${new URLSearchParams(params).toString()}`,
+        ),
+      incomeStatement: (params: Record<string, string>) =>
+        rawRequest<ApiResponse<unknown>>(
+          `/accounting/reports/income-statement?${new URLSearchParams(params).toString()}`,
+        ),
+      balanceSheet: (params: Record<string, string>) =>
+        rawRequest<ApiResponse<unknown>>(
+          `/accounting/reports/balance-sheet?${new URLSearchParams(params).toString()}`,
+        ),
+      summary: (params: Record<string, string>) =>
+        rawRequest<ApiResponse<unknown>>(
+          `/accounting/reports/summary?${new URLSearchParams(params).toString()}`,
+        ),
+    },
+  },
+
   // Reports
   reports: {
     dashboard: () =>
@@ -445,5 +744,101 @@ export const api = {
       ),
   },
 };
+
+async function authorizedFetch(
+  path: string,
+  options: RequestInit = {},
+  retry = true,
+): Promise<Response> {
+  const token = getToken();
+  const response = await fetch(`${BASE}${path}`, {
+    ...options,
+    headers: {
+      ...(token && { Authorization: `Bearer ${token}` }),
+      ...options.headers,
+    },
+  });
+
+  if (response.status === 401 && retry && getRefreshToken()) {
+    const refreshed = await refreshAccessToken();
+    if (refreshed) return authorizedFetch(path, options, false);
+  }
+
+  if (!response.ok) {
+    let message = `API error: ${response.status}`;
+    try {
+      const body = await response.json();
+      if (body?.message) {
+        message =
+          typeof body.message === 'string'
+            ? body.message
+            : body.message.join(', ');
+      }
+    } catch {}
+    throw new Error(message);
+  }
+
+  return response;
+}
+
+function filenameFromDisposition(header: string | null, fallback: string) {
+  if (!header) return fallback;
+  const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(header);
+  if (utf8?.[1]) {
+    try {
+      return decodeURIComponent(utf8[1]);
+    } catch {}
+  }
+  const plain = /filename="?([^";]+)"?/i.exec(header);
+  return plain?.[1] ?? fallback;
+}
+
+/** Descarga un archivo autenticado y dispara el guardado en el navegador. */
+export async function downloadFile(
+  path: string,
+  fallbackName = 'documento.pdf',
+): Promise<string> {
+  const response = await authorizedFetch(path);
+  const blob = await response.blob();
+  const filename = filenameFromDisposition(
+    response.headers.get('content-disposition'),
+    fallbackName,
+  );
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return filename;
+}
+
+/** Obtiene un blob autenticado (para previsualizar PDFs o imágenes). */
+export async function fetchFileBlob(
+  path: string,
+  fallbackName = 'documento',
+): Promise<{ blob: Blob; filename: string }> {
+  const response = await authorizedFetch(path);
+  const filename = filenameFromDisposition(
+    response.headers.get('content-disposition'),
+    fallbackName,
+  );
+  return { blob: await response.blob(), filename };
+}
+
+/** Subida multipart sin fijar Content-Type (el navegador agrega el boundary). */
+export async function uploadFile<T = unknown>(
+  path: string,
+  formData: FormData,
+): Promise<T> {
+  const response = await authorizedFetch(path, {
+    method: 'POST',
+    body: formData,
+  });
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
 
 export const apiClient = api; // compatibilidad con código anterior

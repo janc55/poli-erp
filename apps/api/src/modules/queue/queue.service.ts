@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { AppointmentStatus, QueueStatus } from '@poli-erp/database';
 import { PrismaService } from '../../shared/prisma/prisma.service';
 import { QueueGateway } from './queue.gateway';
@@ -11,9 +11,15 @@ export class QueueService {
   ) {}
 
   async list(clinicId: string, specialtyId?: string) {
+    const today = new Date();
+    const queueDate = new Date(
+      Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()),
+    );
+
     const data = await this.prisma.queueEntry.findMany({
       where: {
-        appointment: { clinicId },
+        clinicId,
+        queueDate,
         ...(specialtyId && { specialtyId }),
         status: { in: [QueueStatus.WAITING, QueueStatus.IN_CONSULTATION] },
       },
@@ -92,7 +98,10 @@ export class QueueService {
     return { success: true, data: updated };
   }
 
-  async updateStatus(clinicId: string, queueEntryId: string, status: QueueStatus, _notes?: string) {
+  async updateStatus(clinicId: string, queueEntryId: string, status: QueueStatus | undefined, _notes?: string) {
+    if (!status) {
+      throw new BadRequestException('El estado es obligatorio');
+    }
     const entry = await this.prisma.queueEntry.findUnique({
       where: { id: queueEntryId },
       include: { appointment: true },

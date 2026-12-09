@@ -25,9 +25,9 @@ export class PrescriptionsService {
     return { success: true, data };
   }
 
-  async findByPatient(patientId: string) {
+  async findByPatient(clinicId: string, patientId: string) {
     const data = await this.prisma.prescription.findMany({
-      where: { patientId },
+      where: { patientId, medicalRecord: { clinicId } },
       include: {
         items: true,
         doctor: { select: { firstName: true, lastName: true } },

@@ -17,8 +17,9 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 
 class UpdateQueueStatusDto {
   @ApiPropertyOptional({ enum: QueueStatus })
+  @IsOptional()
   @IsEnum(QueueStatus)
-  status!: QueueStatus;
+  status?: QueueStatus;
 
   @IsOptional()
   @IsString()

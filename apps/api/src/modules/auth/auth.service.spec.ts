@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcryptjs';
 import { AuthService } from './auth.service';
 import { PrismaService } from '../../shared/prisma/prisma.service';
+import { AuditService } from '../../shared/audit/audit.service';
 
 const mockUser = {
   id: 'user-1',
@@ -23,6 +24,25 @@ const mockUser = {
   profile: null,
 };
 
+type MockPrisma = {
+  user: {
+    findUnique: jest.Mock;
+    update: jest.Mock;
+  };
+  refreshToken: {
+    create: jest.Mock;
+    findUnique: jest.Mock;
+    deleteMany: jest.Mock;
+  };
+  passwordResetToken: {
+    create: jest.Mock;
+    findUnique: jest.Mock;
+    update: jest.Mock;
+    updateMany: jest.Mock;
+  };
+  $transaction: jest.Mock;
+};
+
 const mockPrisma = {
   user: {
     findUnique: jest.fn().mockResolvedValue(mockUser),
@@ -33,7 +53,18 @@ const mockPrisma = {
     findUnique: jest.fn(),
     deleteMany: jest.fn(),
   },
-};
+  passwordResetToken: {
+    create: jest.fn().mockResolvedValue({}),
+    findUnique: jest.fn(),
+    update: jest.fn().mockResolvedValue({}),
+    updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+  },
+  $transaction: jest.fn(),
+} as unknown as MockPrisma;
+
+mockPrisma.$transaction.mockImplementation(
+  async (callback: (tx: MockPrisma) => unknown) => callback(mockPrisma),
+);
 
 const mockJwt = {
   sign: jest.fn().mockReturnValue('mocked-jwt-token'),
@@ -45,6 +76,14 @@ const mockConfig = {
     if (k === 'JWT_EXPIRES_IN') return d ?? '15m';
     return d;
   }),
+  getOrThrow: jest.fn((k: string) => {
+    if (k === 'JWT_SECRET') return 'test-secret';
+    throw new Error(`Missing ${k}`);
+  }),
+};
+
+const mockAudit = {
+  log: jest.fn().mockResolvedValue(undefined),
 };
 
 describe('AuthService', () => {
@@ -57,6 +96,7 @@ describe('AuthService', () => {
         { provide: PrismaService, useValue: mockPrisma },
         { provide: JwtService, useValue: mockJwt },
         { provide: ConfigService, useValue: mockConfig },
+        { provide: AuditService, useValue: mockAudit },
       ],
     }).compile();
 
@@ -106,6 +146,77 @@ describe('AuthService', () => {
     it('throws if user not found', async () => {
       mockPrisma.user.findUnique.mockResolvedValueOnce(null);
       await expect(service.me('missing')).rejects.toThrow();
+    });
+  });
+
+  describe('forgotPassword', () => {
+    it('crea un token hasheado e invalida los anteriores', async () => {
+      const result = await service.forgotPassword('admin@unior.local');
+
+      expect(result.debugToken).toBeDefined();
+      expect(result.debugToken).toHaveLength(64);
+      expect(mockPrisma.passwordResetToken.updateMany).toHaveBeenCalledWith({
+        where: { userId: mockUser.id, usedAt: null },
+        data: { usedAt: expect.any(Date) },
+      });
+      expect(mockPrisma.passwordResetToken.create).toHaveBeenCalledWith({
+        data: {
+          userId: mockUser.id,
+          tokenHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+          expiresAt: expect.any(Date),
+        },
+      });
+      expect(mockAudit.log).toHaveBeenCalled();
+    });
+
+    it('no revela si el email no existe', async () => {
+      mockPrisma.user.findUnique.mockResolvedValueOnce(null);
+      const result = await service.forgotPassword('nobody@example.com');
+
+      expect(result.debugToken).toBeUndefined();
+      expect(mockPrisma.passwordResetToken.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('resetPassword', () => {
+    const tokenRecord = {
+      id: 'reset-1',
+      userId: mockUser.id,
+      tokenHash: 'hashed-token',
+      usedAt: null,
+      expiresAt: new Date(Date.now() + 60_000),
+      user: mockUser,
+    };
+
+    it('actualiza la contraseña, consume el token y revoca sesiones', async () => {
+      mockPrisma.passwordResetToken.findUnique.mockResolvedValueOnce(tokenRecord);
+
+      const result = await service.resetPassword({
+        token: 'plain-token',
+        newPassword: 'NuevaClave123!',
+      });
+
+      expect(result.message).toContain('Contraseña actualizada');
+      expect(mockPrisma.user.update).toHaveBeenCalledWith({
+        where: { id: mockUser.id },
+        data: { password: expect.any(String) },
+      });
+      expect(mockPrisma.passwordResetToken.update).toHaveBeenCalledWith({
+        where: { id: 'reset-1' },
+        data: { usedAt: expect.any(Date) },
+      });
+      expect(mockPrisma.refreshToken.deleteMany).toHaveBeenCalledWith({
+        where: { userId: mockUser.id },
+      });
+      expect(mockAudit.log).toHaveBeenCalled();
+    });
+
+    it('rechaza tokens inexistentes o expirados', async () => {
+      mockPrisma.passwordResetToken.findUnique.mockResolvedValueOnce(null);
+
+      await expect(
+        service.resetPassword({ token: 'bad-token', newPassword: 'NuevaClave123!' }),
+      ).rejects.toThrow();
     });
   });
 });

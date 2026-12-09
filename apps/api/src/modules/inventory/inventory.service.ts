@@ -1,11 +1,18 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { InventoryMovementType, Prisma } from '@poli-erp/database';
+import {
+  InventoryMovementType,
+  Prisma,
+  ProductCategory,
+} from '@poli-erp/database';
 import { PrismaService } from '../../shared/prisma/prisma.service';
 import { AuditService } from '../../shared/audit/audit.service';
+import { AccountingPostingService } from '../accounting/posting.service';
 import {
   CreateBatchDto,
   CreateMovementDto,
@@ -17,9 +24,12 @@ import { PaginationQueryDto } from '../../shared/dto/pagination.dto';
 
 @Injectable()
 export class InventoryService {
+  private readonly logger = new Logger('Inventory');
+
   constructor(
     private prisma: PrismaService,
     private audit: AuditService,
+    private posting: AccountingPostingService,
   ) {}
 
   // ─── Products ─────────────────────────────────────────────
@@ -76,11 +86,15 @@ export class InventoryService {
   }
 
   async lowStock(clinicId: string) {
-    const products = await this.prisma.product.findMany({
-      where: { clinicId, isActive: true },
+    const data = await this.prisma.product.findMany({
+      where: {
+        clinicId,
+        isActive: true,
+        stock: { lte: this.prisma.product.fields.minStock },
+      },
       include: { supplier: true },
+      orderBy: { stock: 'asc' },
     });
-    const data = products.filter((p) => p.stock <= p.minStock);
     return { success: true, data };
   }
 
@@ -187,63 +201,217 @@ export class InventoryService {
   // ─── Movements ────────────────────────────────────────────
 
   async createMovement(clinicId: string, userId: string, dto: CreateMovementDto) {
-    const product = await this.findProduct(clinicId, dto.productId);
-    const p = product.data;
-
-    let newStock = p.stock;
-    if (dto.type === InventoryMovementType.IN) newStock += dto.quantity;
-    else if (dto.type === InventoryMovementType.OUT) newStock -= dto.quantity;
-    else if (dto.type === InventoryMovementType.ADJUSTMENT) newStock = dto.quantity;
-    else if (dto.type === InventoryMovementType.RETURN) newStock += dto.quantity;
-
-    if (newStock < 0) {
-      throw new ConflictException('Stock insuficiente');
+    if (dto.quantity < 0) {
+      throw new BadRequestException('La cantidad no puede ser negativa');
+    }
+    if (
+      dto.type !== InventoryMovementType.ADJUSTMENT &&
+      dto.quantity === 0
+    ) {
+      throw new BadRequestException(
+        'La cantidad debe ser mayor que cero para este tipo de movimiento',
+      );
     }
 
-    const [movement, productUpdated] = await this.prisma.$transaction([
-      this.prisma.inventoryMovement.create({
+    return this.prisma.$transaction(async (tx) => {
+      const product = await tx.product.findFirst({
+        where: { id: dto.productId, clinicId },
+      });
+      if (!product) throw new NotFoundException('Producto no encontrado');
+
+      let batch = null;
+      if (dto.batchId) {
+        batch = await tx.productBatch.findFirst({
+          where: { id: dto.batchId, productId: dto.productId },
+        });
+        if (!batch) {
+          throw new NotFoundException(
+            'El lote no existe o no pertenece al producto',
+          );
+        }
+      }
+
+      let newStock = product.stock;
+      let newBatchStock = batch?.quantity ?? 0;
+
+      switch (dto.type) {
+        case InventoryMovementType.IN:
+        case InventoryMovementType.RETURN:
+          newStock += dto.quantity;
+          if (batch) newBatchStock += dto.quantity;
+          break;
+        case InventoryMovementType.OUT:
+          newStock -= dto.quantity;
+          if (batch) newBatchStock -= dto.quantity;
+          break;
+        case InventoryMovementType.ADJUSTMENT:
+          newStock = dto.quantity;
+          if (batch) newBatchStock = dto.quantity;
+          break;
+        case InventoryMovementType.TRANSFER:
+          // Movimiento informativo entre ubicaciones: no altera stock neto.
+          break;
+        default:
+          throw new BadRequestException('Tipo de movimiento inválido');
+      }
+
+      if (newStock < 0) {
+        throw new ConflictException('Stock insuficiente');
+      }
+      if (batch && newBatchStock < 0) {
+        throw new ConflictException('Stock insuficiente en el lote');
+      }
+
+      const movement = await tx.inventoryMovement.create({
         data: {
           productId: dto.productId,
-          batchId: dto.batchId,
+          batchId: batch?.id,
           userId,
           type: dto.type,
           quantity: dto.quantity,
           reason: dto.reason,
           reference: dto.reference,
         },
-      }),
-      this.prisma.product.update({
-        where: { id: dto.productId },
-        data: { stock: newStock },
-      }),
-    ]);
-
-    if (dto.batchId) {
-      const batch = await this.prisma.productBatch.findUnique({
-        where: { id: dto.batchId },
       });
-      if (batch) {
-        const newBatchStock = dto.type === InventoryMovementType.IN
-          ? batch.quantity + dto.quantity
-          : dto.type === InventoryMovementType.OUT
-            ? batch.quantity - dto.quantity
-            : dto.quantity;
-        await this.prisma.productBatch.update({
-          where: { id: dto.batchId },
-          data: { quantity: newBatchStock },
-        });
-      }
+
+      const productUpdated = await tx.product.update({
+        where: { id: product.id },
+        data: { stock: newStock },
+      });
+
+      const batchUpdated = batch
+        ? await tx.productBatch.update({
+            where: { id: batch.id },
+            data: { quantity: newBatchStock },
+          })
+        : null;
+
+      await this.audit.log(
+        {
+          userId,
+          action: 'OTHER',
+          entity: 'InventoryMovement',
+          entityId: movement.id,
+          newData: {
+            movement,
+            productStock: { from: product.stock, to: newStock },
+            ...(batch && {
+              batchStock: { from: batch.quantity, to: newBatchStock },
+            }),
+          },
+        },
+        tx,
+      );
+
+      await this.postInventoryMovement(
+        tx,
+        clinicId,
+        userId,
+        product,
+        movement,
+        dto,
+        newStock,
+        product.stock,
+      );
+
+      return {
+        success: true,
+        data: { movement, product: productUpdated, batch: batchUpdated },
+      };
+    });
+  }
+
+  private async postInventoryMovement(
+    tx: Prisma.TransactionClient,
+    clinicId: string,
+    userId: string,
+    product: {
+      id: string;
+      name: string;
+      category: ProductCategory;
+      purchasePrice: Prisma.Decimal;
+    },
+    movement: { id: string },
+    dto: { type: InventoryMovementType; quantity: number; reference?: string },
+    newStock: number,
+    previousStock: number,
+  ) {
+    const unitCost = Number(product.purchasePrice) || 0;
+    if (unitCost <= 0) {
+      this.logger.warn(
+        `Movimiento ${movement.id}: producto ${product.name} sin costo de compra`,
+      );
+      return null;
     }
 
-    await this.audit.log({
-      userId,
-      action: 'OTHER',
-      entity: 'InventoryMovement',
-      entityId: movement.id,
-      newData: movement,
-    });
+    const isMedication =
+      product.category === ProductCategory.MEDICATION_GENERIC ||
+      product.category === ProductCategory.MEDICATION_BRAND ||
+      product.category === ProductCategory.MEDICATION_CONTROLLED;
+    const inventoryCode = isMedication ? '1.1.04.001' : '1.1.04.002';
+    const costCode = isMedication ? '5.1.01.001' : '5.1.02.001';
 
-    return { success: true, data: { movement, product: productUpdated } };
+    let quantity = dto.quantity;
+    let eventCode:
+      | 'INVENTORY_PURCHASE'
+      | 'INVENTORY_CONSUMPTION'
+      | 'INVENTORY_ADJUSTMENT_LOSS'
+      | 'INVENTORY_ADJUSTMENT_GAIN' = 'INVENTORY_PURCHASE';
+    let debitCode = inventoryCode;
+    let creditCode = '2.1.01.001';
+
+    switch (dto.type) {
+      case InventoryMovementType.IN:
+        eventCode = 'INVENTORY_PURCHASE';
+        break;
+      case InventoryMovementType.RETURN:
+        eventCode = 'INVENTORY_ADJUSTMENT_GAIN';
+        debitCode = inventoryCode;
+        creditCode = '4.2.01.001';
+        break;
+      case InventoryMovementType.OUT:
+        eventCode = 'INVENTORY_CONSUMPTION';
+        debitCode = costCode;
+        creditCode = inventoryCode;
+        break;
+      case InventoryMovementType.ADJUSTMENT: {
+        quantity = Math.abs(newStock - previousStock);
+        if (quantity === 0) return null;
+        if (newStock < previousStock) {
+          eventCode = 'INVENTORY_ADJUSTMENT_LOSS';
+          debitCode = '6.1.04.001';
+          creditCode = inventoryCode;
+        } else {
+          eventCode = 'INVENTORY_ADJUSTMENT_GAIN';
+          debitCode = inventoryCode;
+          creditCode = '4.2.01.001';
+        }
+        break;
+      }
+      default:
+        return null;
+    }
+
+    const amount = new Prisma.Decimal(unitCost).times(quantity).toDecimalPlaces(2);
+    if (amount.lte(0)) return null;
+
+    return this.posting.postAutomaticEntry(
+      tx,
+      clinicId,
+      userId,
+      eventCode,
+      {
+        description: `Movimiento ${dto.type} de ${product.name}`,
+        reference: dto.reference,
+        sourceType: 'INVENTORY_MOVEMENT',
+        sourceId: movement.id,
+        amount,
+        lines: [
+          { accountCode: debitCode, debit: amount },
+          { accountCode: creditCode, credit: amount },
+        ],
+      },
+    );
   }
 
   async listMovements(clinicId: string, productId: string) {

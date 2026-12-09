@@ -1,32 +1,16 @@
 # ─────────────────────────────────────────────────────────────
-# Configuracion Nixpacks para desplegar @poli-erp/api en Dokploy
-# ─────────────────────────────────────────────────────────────
-#
-# En Dokploy:
-#   1. Crea una Aplicacion apuntando a este repositorio.
-#   2. Build type: Nixpacks  |  Build path: /
-#   3. En la pestana "Environment" agrega al menos:
-#        NIXPACKS_CONFIG_FILE = nixpacks.api.toml
-#        NODE_ENV             = production
-#        API_PORT             = 3000   (debe coincidir con el puerto del dominio)
-#        DATABASE_URL         = postgresql://...  (URL del Postgres de Dokploy)
-#        API_URL, CORS_ORIGIN, JWT_SECRET, JWT_EXPIRES_IN,
-#        JWT_REFRESH_SECRET, JWT_REFRESH_EXPIRES_IN   (ver .env.example)
-#   4. En "Domains" expone el puerto API_PORT (p. ej. 3000).
-#   5. Deploy.
+# Configuración Nixpacks para @poli-erp/api en Dokploy (respaldo)
+# Build path: /   NIXPACKS_CONFIG_FILE=nixpacks.api.toml
 # ─────────────────────────────────────────────────────────────
 
+[phases.setup]
+pkgs = ["openssl", "wget"]
+
 [phases.install]
-# Instala todas las dependencias del monorepo (pnpm workspace)
 cmds = ["pnpm install --frozen-lockfile"]
 
 [phases.build]
-# IMPORTANTE (Prisma): se genera el cliente ANTES de compilar, y de forma
-# secuencial. Turbo tambien programa `prisma generate`, pero lo ejecuta
-# EN PARALELO con el `tsc` de @poli-erp/database, asi que TypeScript a veces
-# compila contra @prisma/client sin generar -> "has no exported member".
-# `pnpm --filter <pkg> exec/run` se ejecuta dentro de la carpeta del paquete,
-# por eso el schema se pasa como --schema=prisma/schema.prisma.
+# Prisma generate debe ejecutarse antes de compilar TypeScript.
 cmds = [
   "pnpm --filter @poli-erp/database exec prisma generate --schema=prisma/schema.prisma",
   "pnpm --filter @poli-erp/database run build",
@@ -35,5 +19,6 @@ cmds = [
 ]
 
 [start]
-# Aplica migraciones pendientes y levanta el servidor NestJS.
-cmd = "pnpm --filter @poli-erp/database exec prisma migrate deploy --schema=prisma/schema.prisma && pnpm --filter @poli-erp/api run start:prod"
+# Sin dotenv: las variables llegan inyectadas por Dokploy.
+# El binario de Prisma se resuelve desde el workspace de database.
+cmd = "pnpm --filter @poli-erp/database exec prisma migrate deploy --schema=prisma/schema.prisma && node apps/api/dist/main.js"

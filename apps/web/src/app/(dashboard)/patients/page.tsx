@@ -51,8 +51,8 @@ function genderLabel(g: string) {
 
 function genderColor(g: string) {
   const upper = g?.toUpperCase();
-  if (upper === 'M' || upper === 'MALE') return 'bg-blue-100 text-blue-700';
-  if (upper === 'F' || upper === 'FEMALE') return 'bg-pink-100 text-pink-700';
+  if (upper === 'M' || upper === 'MALE') return 'bg-slate-100 text-slate-700';
+  if (upper === 'F' || upper === 'FEMALE') return 'bg-primary-100 text-primary-700';
   return 'bg-slate-100 text-slate-700';
 }
 

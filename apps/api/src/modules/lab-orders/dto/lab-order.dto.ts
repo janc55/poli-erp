@@ -41,10 +41,36 @@ export class CreateLabOrderDto {
   items!: LabOrderItemDto[];
 }
 
+export class RecordResultItemDto {
+  @ApiPropertyOptional({
+    description: 'ID del ítem de la orden (recomendado)',
+  })
+  @IsOptional()
+  @IsString()
+  labOrderItemId?: string;
+
+  @ApiPropertyOptional({
+    description: 'Alternativa a labOrderItemId: tipo de examen dentro de la orden',
+  })
+  @IsOptional()
+  @IsString()
+  examTypeId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsObject()
+  result?: Record<string, unknown>;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  resultNotes?: string;
+}
+
 export class RecordResultDto {
-  @ApiProperty({ type: [LabOrderItemDto] })
+  @ApiProperty({ type: [RecordResultItemDto] })
   @IsArray()
   @ValidateNested({ each: true })
-  @Type(() => LabOrderItemDto)
-  items!: LabOrderItemDto[];
+  @Type(() => RecordResultItemDto)
+  items!: RecordResultItemDto[];
 }

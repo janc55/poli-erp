@@ -11,10 +11,11 @@ import {
   FlaskConical,
   History,
   Pill,
+  Printer,
   Save,
   X,
 } from 'lucide-react';
-import { api } from '@/lib/api/client';
+import { api, downloadFile } from '@/lib/api/client';
 import { formatDate, statusColor, statusLabel } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
@@ -119,7 +120,7 @@ function recordDate(r: MedicalRecord) {
 }
 
 function recordSigned(r: MedicalRecord) {
-  return Boolean(r.signed ?? r.isSigned);
+  return Boolean(r.signedAt || r.signed || r.isSigned);
 }
 
 function diagnoses(r: MedicalRecord): Diagnosis[] {
@@ -255,14 +256,28 @@ export default function MedicalRecordDetailPage() {
               Visita: {formatDate(recordDate(record), true)} · Doctor: {doctorName(record.doctor)}
             </p>
           </div>
-          <span
-            className={cn(
-              'rounded-full px-3 py-1 text-xs font-medium',
-              signed ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-600',
-            )}
-          >
-            {signed ? 'Firmada' : 'Sin firmar'}
-          </span>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() =>
+                void downloadFile(
+                  `/medical-records/${record.id}/pdf`,
+                  `informe-${record.id.slice(0, 8)}.pdf`,
+                )
+              }
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <Printer className="h-4 w-4" /> Imprimir HCE
+            </button>
+            <span
+              className={cn(
+                'rounded-full px-3 py-1 text-xs font-medium',
+                signed ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-600',
+              )}
+            >
+              {signed ? 'Firmada' : 'Sin firmar'}
+            </span>
+          </div>
         </div>
       </div>
 
@@ -443,6 +458,19 @@ function PrescriptionsTab({ items, loading }: { items: Prescription[]; loading: 
               {statusLabel(p.status)}
             </span>
           )}
+          <button
+            type="button"
+            onClick={() =>
+              void downloadFile(
+                `/prescriptions/${p.id}/pdf`,
+                `receta-${p.id.slice(0, 8)}.pdf`,
+              )
+            }
+            className="rounded p-1.5 text-primary-600 hover:bg-primary-50"
+            title="Imprimir receta"
+          >
+            <Printer className="h-4 w-4" />
+          </button>
         </li>
       ))}
     </ul>
@@ -475,6 +503,19 @@ function LabTab({ items, loading }: { items: LabOrder[]; loading: boolean }) {
               {statusLabel(l.status)}
             </span>
           )}
+          <button
+            type="button"
+            onClick={() =>
+              void downloadFile(
+                `/lab-orders/${l.id}/pdf`,
+                `laboratorio-${l.id.slice(0, 8)}.pdf`,
+              )
+            }
+            className="rounded p-1.5 text-primary-600 hover:bg-primary-50"
+            title="Imprimir orden/resultados"
+          >
+            <Printer className="h-4 w-4" />
+          </button>
         </li>
       ))}
     </ul>

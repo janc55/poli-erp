@@ -68,7 +68,7 @@ export class AppointmentsController {
   @Post()
   @RequirePermissions('appointments:write')
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateAppointmentDto) {
-    return this.service.create(user.clinicId, user.id, dto);
+    return this.service.create(user.clinicId, user.id, dto, user);
   }
 
   @Put(':id')
@@ -78,7 +78,7 @@ export class AppointmentsController {
     @Param('id') id: string,
     @Body() dto: UpdateAppointmentDto,
   ) {
-    return this.service.update(user.clinicId, id, dto);
+    return this.service.update(user.clinicId, id, dto, user);
   }
 
   @Post(':id/cancel')
@@ -98,13 +98,13 @@ export class AppointmentsController {
     @Param('id') id: string,
     @Body() dto: RescheduleAppointmentDto,
   ) {
-    return this.service.reschedule(user.clinicId, id, dto);
+    return this.service.reschedule(user.clinicId, id, dto, user);
   }
 
   @Post(':id/check-in')
   @RequirePermissions('appointments:write')
   checkIn(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.service.checkIn(user.clinicId, id);
+    return this.service.checkIn(user.clinicId, id, user.id);
   }
 
   @Post(':id/confirm')

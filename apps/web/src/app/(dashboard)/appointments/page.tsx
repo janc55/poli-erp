@@ -532,7 +532,7 @@ export default function AppointmentsPage() {
     if (tab !== 'consultorios') return;
     let active = true;
     const load = () => api.queue.occupancy()
-      .then((r) => { if (active) setOccupancy(Array.isArray(r.data) ? (r.data as Array<Record<string, unknown>>) : []); })
+      .then((r) => { if (active) setOccupancy(Array.isArray(r.data) ? (r.data as unknown as Array<Record<string, unknown>>) : []); })
       .catch(() => {});
     load();
     const id = setInterval(load, 5000);
@@ -655,9 +655,9 @@ export default function AppointmentsPage() {
 
       {/* Stats */}
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="rounded-xl bg-blue-50 p-5">
-          <p className="text-sm font-medium text-blue-700">Citas hoy</p>
-          <p className="mt-1 text-3xl font-bold text-blue-900">{stats.today}</p>
+        <div className="rounded-xl bg-primary-50 p-5">
+          <p className="text-sm font-medium text-primary-700">Citas hoy</p>
+          <p className="mt-1 text-3xl font-bold text-primary-800">{stats.today}</p>
         </div>
         <div className="rounded-xl bg-amber-50 p-5">
           <p className="text-sm font-medium text-amber-700">En espera OPD</p>
@@ -964,7 +964,7 @@ function AppointmentTable({
                 <div className="flex flex-wrap justify-end gap-1">
                   {a.status === 'SCHEDULED' && (
                     <button onClick={() => onConfirm(a)} disabled={busy[a.id]}
-                      className="flex items-center gap-1 rounded-lg border border-blue-300 px-2 py-1 text-xs text-blue-700 hover:bg-blue-50 disabled:opacity-50">
+                      className="flex items-center gap-1 rounded-lg border border-primary-300 px-2 py-1 text-xs text-primary-700 hover:bg-primary-50 disabled:opacity-50">
                       <CheckCircle2 className="h-3.5 w-3.5" /> Confirmar
                     </button>
                   )}

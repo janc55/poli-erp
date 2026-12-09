@@ -1,33 +1,21 @@
 # ─────────────────────────────────────────────────────────────
-# Configuracion Nixpacks para desplegar @poli-erp/web en Dokploy
-# ─────────────────────────────────────────────────────────────
-#
-# En Dokploy:
-#   1. Crea una segunda Aplicacion apuntando al mismo repositorio.
-#   2. Build type: Nixpacks  |  Build path: /
-#   3. En la pestana "Environment" agrega al menos:
-#        NIXPACKS_CONFIG_FILE = nixpacks.web.toml
-#        NODE_ENV             = production
-#        NEXT_PUBLIC_API_URL  = https://api.tu-dominio.com  (se inyecta en el build)
-#        NEXTAUTH_URL         = https://app.tu-dominio.com
-#        NEXTAUTH_SECRET      = ...   (ver .env.example)
-#   4. En "Domains" expone el puerto 3000.
-#   5. Deploy.
+# Configuración Nixpacks para @poli-erp/web en Dokploy (respaldo)
+# Build path: /   NIXPACKS_CONFIG_FILE=nixpacks.web.toml
+# NEXT_PUBLIC_API_URL debe existir en el entorno de build.
 # ─────────────────────────────────────────────────────────────
 
+[phases.setup]
+pkgs = ["wget"]
+
 [phases.install]
-# Instala todas las dependencias del monorepo (pnpm workspace)
 cmds = ["pnpm install --frozen-lockfile"]
 
 [phases.build]
-# Compila @poli-erp/shared y la app Next.js de forma secuencial y
-# determinista (sin turbo). NEXT_PUBLIC_API_URL debe estar definida
-# en el entorno de build de Dokploy.
 cmds = [
   "pnpm --filter @poli-erp/shared run build",
   "pnpm --filter @poli-erp/web run build",
 ]
 
 [start]
-# Arranca Next.js en produccion (escucha en 0.0.0.0, puerto PORT o 3000)
-cmd = "pnpm --filter @poli-erp/web start"
+# `next start` escucha en 0.0.0.0 y usa el puerto 3000.
+cmd = "pnpm --filter @poli-erp/web run start"

@@ -1,0 +1,76 @@
+# Checklist de go-live — Fase 14
+
+Completar en el VPS/Dokploy y adjuntar evidencia (captura, comando o fecha/hora).
+
+## 1. Infraestructura
+
+- [ ] PostgreSQL 15/16 con volumen persistente `/var/lib/postgresql/data`.
+- [ ] Red privada Docker; puerto `5432` no expuesto a Internet.
+- [ ] Backups automáticos diarios configurados en Dokploy hacia S3/B2.
+- [ ] Retención de backups: ______ días (recomendado 14–30).
+- [ ] Restauración de prueba ejecutada en base temporal: fecha ______.
+- [ ] Límites de memoria: API ____ MB, Web ____ MB, PostgreSQL ____ MB.
+
+## 2. API
+
+- [ ] Build type Dockerfile, context `.`, Dockerfile `apps/api/Dockerfile`.
+- [ ] Dominio `https://api.<dominio>` con TLS y puerto interno `3001`.
+- [ ] Variables de `.env.production.example` cargadas (sin valores demo).
+- [ ] `JWT_SECRET` y `JWT_REFRESH_SECRET` con ≥ 32 caracteres aleatorios.
+- [ ] `ENABLE_SWAGGER=false`.
+- [ ] Volumen `poli-erp-uploads` montado en `/app/uploads`.
+- [ ] `prisma migrate deploy` aplicado al arrancar (primera vez y redeploy).
+- [ ] `seed:prod` ejecutado **una vez** y segundo deploy sin duplicados.
+- [ ] Catálogos reales cargados: CIE-10 completo, especialidades, consultorios, servicios, aseguradoras, proveedores y productos.
+- [ ] `SEED_DEMO_DATA` definido (por defecto `false` en producción).
+- [ ] `/api/health` → `200` con `database: "up"`.
+
+## 3. Web
+
+- [ ] Build type Dockerfile, context `.`, Dockerfile `apps/web/Dockerfile`.
+- [ ] Build arg `NEXT_PUBLIC_API_URL=https://api.<dominio>`.
+- [ ] Dominio `https://erp.<dominio>` con TLS y puerto interno `3000`.
+- [ ] `/login` responde `200`.
+- [ ] Login real con el SUPER_ADMIN de producción.
+- [ ] Sesión persiste al recargar.
+- [ ] `/queue` conecta por `wss://` y recibe `queue:updated`.
+
+## 4. Smoke funcional
+
+Ejecutar:
+
+```sh
+API_URL=https://api.<dominio> \
+WEB_URL=https://erp.<dominio> \
+SMOKE_EMAIL=<admin> \
+SMOKE_PASSWORD=<clave> \
+EXPECT_SWAGGER=false \
+node scripts/smoke-prod.mjs
+```
+
+- [ ] Health OK.
+- [ ] Web `/login` OK.
+- [ ] Swagger oculto (`404`).
+- [ ] Socket.IO handshake OK.
+- [ ] Login y `/auth/me` OK.
+- [ ] Recibo PDF OK (si se proporcionó `RECEIPT_ID`).
+- [ ] Upload/download de documento OK (si se proporcionó `SMOKE_PATIENT_ID`).
+- [ ] Documento sobrevive a reinicio del contenedor API.
+- [ ] Asiento contable visible en `/accounting`.
+
+## 5. Operación
+
+- [ ] Monitoreo uptime configurado sobre `/api/health` y `/login`.
+- [ ] Alertas de caída/errores/backup enviadas a correo/Slack/Telegram.
+- [ ] Logs de API y Web accesibles en Dokploy.
+- [ ] Backup manual ejecutado con `scripts/backup-postgres.sh`.
+- [ ] Restauración documentada y probada con `scripts/restore-postgres.sh`.
+- [ ] Runbook de incidentes revisado (`docs/OPERATIONS.md`).
+- [ ] Credenciales demo eliminadas y contraseña de SUPER_ADMIN rotada.
+
+## 6. Cierre
+
+- [ ] `pnpm build`, `pnpm lint`, `pnpm test`, `pnpm test:e2e` en verde.
+- [ ] `pnpm audit --prod` sin críticas ni altas.
+- [ ] Fecha de go-live: ______.
+- [ ] Responsable: ______.

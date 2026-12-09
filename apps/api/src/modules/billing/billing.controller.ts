@@ -1,13 +1,15 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Param,
   Post,
   Put,
   Query,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ConfigService } from '@nestjs/config';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { BillingService } from './billing.service';
 import {
   CancelBillingDto,
@@ -23,7 +25,10 @@ import { RequirePermissions } from '../../shared/decorators/auth.decorators';
 @ApiBearerAuth()
 @Controller('billing')
 export class BillingController {
-  constructor(private service: BillingService) {}
+  constructor(
+    private service: BillingService,
+    private config: ConfigService,
+  ) {}
 
   @Get()
   @RequirePermissions('billing:read')
@@ -45,7 +50,14 @@ export class BillingController {
 
   @Post()
   @RequirePermissions('billing:write')
+  @ApiOperation({
+    summary: 'LEGACY/internal: facturación histórica (no fiscal SIN)',
+    description:
+      'Se mantiene para compatibilidad hasta SDD-02. La UI operativa migrará a órdenes de servicio y recibos. Controlado por ENABLE_FISCAL_INVOICING y ENABLE_LEGACY_BILLING_WRITES.',
+    deprecated: true,
+  })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateBillingDto) {
+    this.assertLegacyWritesEnabled();
     return this.service.create(user.clinicId, user.id, dto);
   }
 
@@ -56,6 +68,7 @@ export class BillingController {
     @Param('id') id: string,
     @Body() dto: UpdateBillingDto,
   ) {
+    this.assertLegacyWritesEnabled();
     return this.service.update(user.clinicId, id, dto);
   }
 
@@ -66,6 +79,7 @@ export class BillingController {
     @Param('id') id: string,
     @Body() dto: RegisterPaymentDto,
   ) {
+    this.assertLegacyWritesEnabled();
     return this.service.registerPayment(user.clinicId, user.id, id, dto);
   }
 
@@ -76,6 +90,18 @@ export class BillingController {
     @Param('id') id: string,
     @Body() dto: CancelBillingDto,
   ) {
+    this.assertLegacyWritesEnabled();
     return this.service.cancel(user.clinicId, user.id, id, dto.reason);
+  }
+
+  private assertLegacyWritesEnabled() {
+    const enabled =
+      this.config.get<string>('ENABLE_LEGACY_BILLING_WRITES', 'false') ===
+      'true';
+    if (!enabled) {
+      throw new ForbiddenException(
+        'La facturación legacy está deshabilitada. Use órdenes de servicio y recibos.',
+      );
+    }
   }
 }

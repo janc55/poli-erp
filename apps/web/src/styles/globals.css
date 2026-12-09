@@ -3,11 +3,211 @@
 @tailwind utilities;
 
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
+  --background: #f5f5f5;
+  --foreground: #2f3033;
+  color-scheme: light;
+}
+
+.dark {
+  --background: #151518;
+  --foreground: #f4f4f5;
+  color-scheme: dark;
 }
 
 body {
   color: var(--foreground);
   background: var(--background);
+  min-height: 100vh;
+}
+
+::selection {
+  background: rgba(200, 32, 34, 0.25);
+}
+
+/* Scrollbar sutil acorde a la marca */
+* {
+  scrollbar-color: #b9b9bd transparent;
+}
+
+.dark * {
+  scrollbar-color: #4a4b50 transparent;
+}
+
+/*
+ * Capa de compatibilidad para las pantallas existentes que usan utilidades
+ * slate/white. La marca define rojo, blanco y gris; en dark se mantiene el
+ * mismo layout con superficies neutras oscuras.
+ */
+@layer utilities {
+  .dark .bg-white {
+    background-color: #1f2023;
+  }
+
+  .dark .bg-white\/80 {
+    background-color: rgba(31, 32, 35, 0.8);
+  }
+
+  .dark .bg-slate-50,
+  .dark .bg-gray-50 {
+    background-color: #26272b;
+  }
+
+  .dark .bg-slate-100,
+  .dark .bg-gray-100 {
+    background-color: #2e2f34;
+  }
+
+  .dark .bg-slate-200,
+  .dark .bg-gray-200 {
+    background-color: #3a3b41;
+  }
+
+  .dark .bg-primary-50 {
+    background-color: rgba(238, 49, 46, 0.12);
+  }
+
+  .dark .bg-primary-100 {
+    background-color: rgba(238, 49, 46, 0.2);
+  }
+
+  .dark .hover\:bg-slate-50:hover,
+  .dark .hover\:bg-slate-100:hover {
+    background-color: #2b2c30;
+  }
+
+  .dark .hover\:bg-white:hover {
+    background-color: #26272b;
+  }
+
+  .dark .hover\:bg-primary-50:hover {
+    background-color: rgba(238, 49, 46, 0.18);
+  }
+
+  .dark .text-slate-900,
+  .dark .text-gray-900,
+  .dark .text-slate-800,
+  .dark .text-gray-800 {
+    color: #f4f4f5;
+  }
+
+  .dark .text-slate-700,
+  .dark .text-gray-700 {
+    color: #d9d9dc;
+  }
+
+  .dark .text-slate-600,
+  .dark .text-gray-600 {
+    color: #b9b9bd;
+  }
+
+  .dark .text-slate-500,
+  .dark .text-gray-500 {
+    color: #9a9b9f;
+  }
+
+  .dark .text-slate-400,
+  .dark .text-gray-400 {
+    color: #7d7e83;
+  }
+
+  .dark .text-primary-600,
+  .dark .text-primary-700 {
+    color: #ff8a86;
+  }
+
+  .dark .text-primary-800,
+  .dark .text-primary-900 {
+    color: #ffb4b0;
+  }
+
+  .dark .border-slate-100,
+  .dark .border-gray-100 {
+    border-color: #2c2d31;
+  }
+
+  .dark .border-slate-200,
+  .dark .border-gray-200 {
+    border-color: #34353a;
+  }
+
+  .dark .border-slate-300,
+  .dark .border-gray-300 {
+    border-color: #45464c;
+  }
+
+  .dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+    border-color: #2c2d31;
+  }
+
+  .dark .ring-slate-200 {
+    --tw-ring-color: #34353a;
+  }
+
+  .dark .ring-primary-100,
+  .dark .ring-primary-200 {
+    --tw-ring-color: rgba(238, 49, 46, 0.25);
+  }
+
+  .dark .from-primary-50 {
+    --tw-gradient-from: rgba(238, 49, 46, 0.12);
+  }
+
+  .dark .to-white {
+    --tw-gradient-to: #1f2023;
+  }
+
+  .dark .placeholder\:text-slate-400::placeholder {
+    color: #7d7e83;
+  }
+
+  /* Estados semánticos */
+  .dark .bg-red-50 {
+    background-color: rgba(185, 28, 28, 0.16);
+  }
+
+  .dark .border-red-200 {
+    border-color: rgba(248, 113, 113, 0.35);
+  }
+
+  .dark .text-red-700,
+  .dark .text-red-600 {
+    color: #fca5a5;
+  }
+
+  .dark .bg-green-50 {
+    background-color: rgba(22, 163, 74, 0.14);
+  }
+
+  .dark .border-green-200 {
+    border-color: rgba(74, 222, 128, 0.3);
+  }
+
+  .dark .text-green-700 {
+    color: #86efac;
+  }
+
+  .dark .bg-amber-50 {
+    background-color: rgba(245, 158, 11, 0.14);
+  }
+
+  .dark .border-amber-200 {
+    border-color: rgba(251, 191, 36, 0.3);
+  }
+
+  .dark .text-amber-700 {
+    color: #fcd34d;
+  }
+
+  .dark .bg-blue-50 {
+    background-color: rgba(238, 49, 46, 0.12);
+  }
+
+  .dark .text-blue-700,
+  .dark .text-blue-900 {
+    color: #ffb4b0;
+  }
+
+  .dark .border-blue-200 {
+    border-color: rgba(238, 49, 46, 0.3);
+  }
 }

@@ -1,5 +1,6 @@
 import { Controller, Get } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Public } from '../decorators/auth.decorators';
 import { PrismaService } from '../prisma/prisma.service';
 
 @ApiTags('health')
@@ -7,6 +8,8 @@ import { PrismaService } from '../prisma/prisma.service';
 export class HealthController {
   constructor(private prisma: PrismaService) {}
 
+  @Public()
+  @ApiOperation({ summary: 'Healthcheck público para Dokploy/Traefik' })
   @Get()
   async check() {
     let dbOk = false;

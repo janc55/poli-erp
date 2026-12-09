@@ -3,11 +3,8 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import {
-  AppointmentStatus,
-  BillingStatus,
-  PaymentMethod,
-} from '@poli-erp/database';
+import { BillingStatus } from '@poli-erp/database';
+import type { Prisma } from '@poli-erp/database';
 import { PrismaService } from '../../shared/prisma/prisma.service';
 import { AuditService } from '../../shared/audit/audit.service';
 import {
@@ -102,48 +99,53 @@ export class BillingService {
     if (!patient) throw new NotFoundException('Paciente no encontrado');
 
     const items = dto.items ?? [];
-    const subtotal = items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
+    const subtotal = items.reduce(
+      (sum, item) => sum + item.quantity * item.unitPrice,
+      0,
+    );
     const discount = dto.discount ?? 0;
     const tax = dto.tax ?? 0;
     const total = Math.max(0, subtotal - discount + tax);
 
-    const invoiceNumber = await this.generateInvoiceNumber(clinicId);
+    const billing = await this.prisma.$transaction(async (tx) => {
+      const invoiceNumber = await this.generateInvoiceNumber(tx, clinicId);
 
-    const billing = await this.prisma.billing.create({
-      data: {
-        clinicId,
-        patientId: dto.patientId,
-        appointmentId: dto.appointmentId,
-        invoiceNumber,
-        subtotal,
-        discount,
-        tax,
-        total,
-        status: total > 0 ? BillingStatus.PENDING : BillingStatus.PAID,
-        items: {
-          create: items.map((item) => ({
-            serviceCatalogItemId: item.serviceCatalogItemId,
-            description: item.description,
-            quantity: item.quantity,
-            unitPrice: item.unitPrice,
-            total: item.quantity * item.unitPrice,
-          })),
+      const created = await tx.billing.create({
+        data: {
+          clinicId,
+          patientId: dto.patientId,
+          appointmentId: dto.appointmentId,
+          invoiceNumber,
+          subtotal,
+          discount,
+          tax,
+          total,
+          status: total > 0 ? BillingStatus.PENDING : BillingStatus.PAID,
+          items: {
+            create: items.map((item) => ({
+              serviceCatalogItemId: item.serviceCatalogItemId,
+              description: item.description,
+              quantity: item.quantity,
+              unitPrice: item.unitPrice,
+              total: item.quantity * item.unitPrice,
+            })),
+          },
         },
-      },
-      include: { items: true },
-    });
+        include: { items: true },
+      });
 
-    // Si el appointment se completa, generar factura automática
-    if (dto.appointmentId && (await this.shouldMarkCompleted(dto.appointmentId))) {
-      // nada extra por ahora
-    }
+      await this.audit.log(
+        {
+          userId,
+          action: 'CREATE',
+          entity: 'Billing',
+          entityId: created.id,
+          newData: created,
+        },
+        tx,
+      );
 
-    await this.audit.log({
-      userId,
-      action: 'CREATE',
-      entity: 'Billing',
-      entityId: billing.id,
-      newData: billing,
+      return created;
     });
 
     return { success: true, data: billing };
@@ -265,10 +267,19 @@ export class BillingService {
     return { success: true, data: updated };
   }
 
-  private async generateInvoiceNumber(clinicId: string): Promise<string> {
+  private async generateInvoiceNumber(
+    tx: Prisma.TransactionClient,
+    clinicId: string,
+  ): Promise<string> {
     const year = new Date().getFullYear();
     const prefix = `FAC-${year}-`;
-    const last = await this.prisma.billing.findFirst({
+    const lockKey = `billing:${clinicId}:${year}`;
+
+    // Serializa la generación de correlativos por clínica/año. El lock se
+    // libera automáticamente al terminar la transacción.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}), 0)`;
+
+    const last = await tx.billing.findFirst({
       where: { clinicId, invoiceNumber: { startsWith: prefix } },
       orderBy: { invoiceNumber: 'desc' },
     });
@@ -277,9 +288,5 @@ export class BillingService {
       : 0;
     const next = (lastNumber + 1).toString().padStart(6, '0');
     return `${prefix}${next}`;
-  }
-
-  private async shouldMarkCompleted(_appointmentId: string) {
-    return false;
   }
 }

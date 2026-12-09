@@ -56,6 +56,12 @@ export class MedicalRecordsService {
   }
 
   async findByPatient(clinicId: string, patientId: string) {
+    const patient = await this.prisma.patient.findFirst({
+      where: { id: patientId, clinicId },
+      select: { id: true },
+    });
+    if (!patient) throw new NotFoundException('Paciente no encontrado');
+
     const data = await this.prisma.medicalRecord.findMany({
       where: { patientId, clinicId, isActive: true },
       include: {

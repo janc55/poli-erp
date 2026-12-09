@@ -1,9 +1,8 @@
 import {
-  IsDateString,
   IsNumber,
   IsOptional,
-  IsPositive,
   IsString,
+  Min,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -14,7 +13,7 @@ export class OpenCashSessionDto {
 
   @ApiProperty()
   @IsNumber()
-  @IsPositive()
+  @Min(0)
   openingAmount!: number;
 
   @ApiPropertyOptional()
@@ -26,7 +25,7 @@ export class OpenCashSessionDto {
 export class CloseCashSessionDto {
   @ApiProperty()
   @IsNumber()
-  @IsPositive()
+  @Min(0)
   closingAmount!: number;
 
   @ApiPropertyOptional()

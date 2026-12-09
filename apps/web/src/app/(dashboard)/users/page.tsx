@@ -33,8 +33,8 @@ const ROLE_LABELS: Record<string, string> = {
 const ROLE_COLOR: Record<string, string> = {
   SUPER_ADMIN: 'bg-red-100 text-red-700',
   ADMIN: 'bg-orange-100 text-orange-700',
-  DOCTOR: 'bg-blue-100 text-blue-700',
-  NURSE: 'bg-teal-100 text-teal-700',
+  DOCTOR: 'bg-primary-100 text-primary-700',
+  NURSE: 'bg-slate-100 text-slate-700',
   RECEPTION: 'bg-purple-100 text-purple-700',
   ACCOUNTING: 'bg-amber-100 text-amber-700',
   PHARMACY: 'bg-emerald-100 text-emerald-700',
@@ -72,7 +72,7 @@ export default function UsersPage() {
     setLoading(true);
     try {
       const res = await api.users.list({ page: 1, limit: 100, search });
-      setUsers((res.data as { data?: User[] }).data ?? (res.data as unknown as User[]));
+      setUsers((res.data ?? []) as unknown as User[]);
     } catch (e) {
       console.error(e);
     } finally {

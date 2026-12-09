@@ -1,4 +1,5 @@
 import {
+  IsEnum,
   IsInt,
   IsOptional,
   IsPositive,
@@ -6,6 +7,7 @@ import {
   Min,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { InventoryMovementType } from '@poli-erp/database';
 
 export class CreateProductDto {
   @ApiPropertyOptional({ description: 'Autogenerado si vacío' })
@@ -158,10 +160,12 @@ export class CreateMovementDto {
   batchId?: string;
 
   @ApiProperty({ enum: ['IN', 'OUT', 'ADJUSTMENT', 'TRANSFER', 'RETURN'] })
+  @IsEnum(InventoryMovementType)
   type!: 'IN' | 'OUT' | 'ADJUSTMENT' | 'TRANSFER' | 'RETURN';
 
   @ApiProperty()
   @IsInt()
+  @Min(0)
   quantity!: number;
 
   @ApiPropertyOptional()

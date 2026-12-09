@@ -1,8 +1,22 @@
-import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { Prisma } from '@poli-erp/database';
 import { PrismaService } from '../../shared/prisma/prisma.service';
 import { AuditService } from '../../shared/audit/audit.service';
 import { CreatePatientDto, UpdatePatientDto } from './dto/patient.dto';
 import { PaginationQueryDto } from '../../shared/dto/pagination.dto';
+
+const SORTABLE_FIELDS = ['lastName', 'firstName', 'dni', 'createdAt'] as const;
+type SortableField = (typeof SORTABLE_FIELDS)[number];
+
+function resolveOrderBy(query: PaginationQueryDto): Prisma.PatientOrderByWithRelationInput {
+  const requested = query.sortBy as SortableField | undefined;
+  const field = requested && SORTABLE_FIELDS.includes(requested) ? requested : 'lastName';
+  return { [field]: query.sortOrder ?? 'asc' };
+}
 
 @Injectable()
 export class PatientsService {
@@ -28,9 +42,6 @@ export class PatientsService {
           { email: { contains: query.search, mode: 'insensitive' as const } },
         ],
       }),
-      ...(query.sortBy && {
-        orderBy: { [query.sortBy]: query.sortOrder ?? 'asc' },
-      }),
     };
 
     const [data, total] = await Promise.all([
@@ -38,7 +49,7 @@ export class PatientsService {
         where,
         skip,
         take: limit,
-        orderBy: { lastName: 'asc' },
+        orderBy: resolveOrderBy(query),
       }),
       this.prisma.patient.count({ where }),
     ]);
@@ -81,7 +92,7 @@ export class PatientsService {
     return { success: true, data: patient };
   }
 
-  async create(clinicId: string, dto: CreatePatientDto) {
+  async create(clinicId: string, actorId: string, dto: CreatePatientDto) {
     const existing = await this.prisma.patient.findFirst({
       where: { clinicId, dni: dto.dni },
     });
@@ -96,10 +107,22 @@ export class PatientsService {
         notificationPreferences: { create: {} },
       },
     });
+    await this.audit.log({
+      userId: actorId,
+      action: 'CREATE',
+      entity: 'Patient',
+      entityId: patient.id,
+      newData: patient,
+    });
     return { success: true, data: patient };
   }
 
-  async update(clinicId: string, id: string, dto: UpdatePatientDto) {
+  async update(
+    clinicId: string,
+    actorId: string,
+    id: string,
+    dto: UpdatePatientDto,
+  ) {
     const existing = await this.findOne(clinicId, id);
     const updated = await this.prisma.patient.update({
       where: { id },
@@ -109,7 +132,7 @@ export class PatientsService {
       },
     });
     await this.audit.log({
-      userId: '',
+      userId: actorId,
       action: 'UPDATE',
       entity: 'Patient',
       entityId: id,
@@ -119,14 +142,14 @@ export class PatientsService {
     return { success: true, data: updated };
   }
 
-  async deactivate(clinicId: string, id: string) {
+  async deactivate(clinicId: string, actorId: string, id: string) {
     const existing = await this.findOne(clinicId, id);
     await this.prisma.patient.update({
       where: { id },
       data: { isActive: false, deletedAt: new Date() },
     });
     await this.audit.log({
-      userId: '',
+      userId: actorId,
       action: 'DEACTIVATE',
       entity: 'Patient',
       entityId: id,

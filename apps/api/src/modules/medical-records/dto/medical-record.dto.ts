@@ -2,10 +2,12 @@ import {
   IsArray,
   IsBoolean,
   IsDateString,
-  IsEnum,
+  IsNumber,
   IsObject,
   IsOptional,
   IsString,
+  Max,
+  Min,
   ValidateNested,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
@@ -27,29 +29,72 @@ export class Cie10DiagnosisDto {
 }
 
 export class VitalSignsDto {
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ example: '120/80' })
   @IsOptional()
+  @IsString()
   bloodPressure?: string;
-  @ApiPropertyOptional()
+
+  @ApiPropertyOptional({ example: 120 })
   @IsOptional()
+  @IsNumber()
+  @Min(50)
+  @Max(300)
+  bloodPressureSystolic?: number;
+
+  @ApiPropertyOptional({ example: 80 })
+  @IsOptional()
+  @IsNumber()
+  @Min(20)
+  @Max(200)
+  bloodPressureDiastolic?: number;
+
+  @ApiPropertyOptional({ example: 72 })
+  @IsOptional()
+  @IsNumber()
+  @Min(20)
+  @Max(250)
   heartRate?: number;
-  @ApiPropertyOptional()
+
+  @ApiPropertyOptional({ example: 36.5 })
   @IsOptional()
+  @IsNumber()
+  @Min(30)
+  @Max(45)
   temperature?: number;
-  @ApiPropertyOptional()
+
+  @ApiPropertyOptional({ example: 16 })
   @IsOptional()
+  @IsNumber()
+  @Min(5)
+  @Max(80)
   respiratoryRate?: number;
-  @ApiPropertyOptional()
+
+  @ApiPropertyOptional({ example: 98 })
   @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(100)
   oxygenSaturation?: number;
-  @ApiPropertyOptional()
+
+  @ApiPropertyOptional({ example: 70.5 })
   @IsOptional()
+  @IsNumber()
+  @Min(0.1)
+  @Max(500)
   weight?: number;
-  @ApiPropertyOptional()
+
+  @ApiPropertyOptional({ example: 170 })
   @IsOptional()
+  @IsNumber()
+  @Min(0.1)
+  @Max(300)
   height?: number;
-  @ApiPropertyOptional()
+
+  @ApiPropertyOptional({ example: 24.4 })
   @IsOptional()
+  @IsNumber()
+  @Min(1)
+  @Max(100)
   bmi?: number;
 }
 
@@ -103,9 +148,11 @@ export class CreateMedicalRecordDto {
   @IsString()
   physicalExam?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: VitalSignsDto })
   @IsOptional()
   @IsObject()
+  @ValidateNested()
+  @Type(() => VitalSignsDto)
   vitalSigns?: VitalSignsDto;
 
   @ApiPropertyOptional()
@@ -167,9 +214,11 @@ export class UpdateMedicalRecordDto {
   @IsString()
   physicalExam?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: VitalSignsDto })
   @IsOptional()
   @IsObject()
+  @ValidateNested()
+  @Type(() => VitalSignsDto)
   vitalSigns?: VitalSignsDto;
 
   @ApiPropertyOptional()

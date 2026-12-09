@@ -1,6 +1,12 @@
-# Postgres para desarrollo local (poli-erp).
-# Para produccion usa Dokploy + Nixpacks: apps/api y apps/web
-# se despliegan como Aplicaciones independientes con Nixpacks.
+# Stack local completo para smoke de contenedores (F12-04).
+# Uso:
+#   docker compose up -d --build
+#   docker compose exec api pnpm --filter @poli-erp/database run seed:prod
+#   curl http://localhost:3001/api/health
+#   curl http://localhost:3000/login
+#
+# En producción usa Dokploy con los Dockerfiles de apps/api y apps/web.
+
 services:
   postgres:
     image: postgres:15-alpine
@@ -14,10 +20,62 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U polierp"]
+      test: ["CMD-SHELL", "pg_isready -U polierp -d polierp"]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: polierp-api
+    environment:
+      NODE_ENV: production
+      API_PORT: 3001
+      DATABASE_URL: postgresql://polierp:polierp123@postgres:5432/polierp?schema=public
+      CORS_ORIGIN: http://localhost:3000
+      JWT_SECRET: local-compose-jwt-secret-change-in-production
+      JWT_EXPIRES_IN: 15m
+      JWT_REFRESH_SECRET: local-compose-refresh-secret-change-in-production
+      JWT_REFRESH_EXPIRES_IN: 7d
+      ENABLE_FISCAL_INVOICING: "false"
+      ENABLE_LEGACY_BILLING_WRITES: "false"
+      ENABLE_SWAGGER: "false"
+      STORAGE_DRIVER: local
+      STORAGE_LOCAL_PATH: /app/uploads
+      SUPER_ADMIN_EMAIL: admin@poli-erp.local
+      SUPER_ADMIN_PASSWORD: ChangeMe123!
+      SUPER_ADMIN_FIRST_NAME: Administrador
+      SUPER_ADMIN_LAST_NAME: General
+    ports:
+      - "3001:3001"
+    volumes:
+      - api_uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:3001
+        NEXT_PUBLIC_ENABLE_FISCAL_INVOICING: "false"
+    container_name: polierp-web
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+    ports:
+      - "3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
 
 volumes:
   postgres_data:
+  api_uploads:

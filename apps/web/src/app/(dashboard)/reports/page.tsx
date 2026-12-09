@@ -186,13 +186,13 @@ function OperativoTab() {
   }, [groupBy]);
 
   const cards = [
-    { label: 'Pacientes hoy', value: dashboard?.patientsToday, accent: 'bg-blue-50 text-blue-700' },
+    { label: 'Pacientes hoy', value: dashboard?.patientsToday, accent: 'bg-primary-50 text-primary-700' },
     { label: 'Citas hoy', value: dashboard?.appointmentsToday, accent: 'bg-green-50 text-green-700' },
     { label: 'En cola', value: dashboard?.waitingQueue, accent: 'bg-amber-50 text-amber-700' },
     {
       label: 'Ingresos hoy',
       value: dashboard ? formatCurrency(dashboard.todayRevenue) : undefined,
-      accent: 'bg-indigo-50 text-indigo-700',
+      accent: 'bg-primary-50 text-primary-700',
       raw: true,
     },
   ];
@@ -379,7 +379,7 @@ function FinancieroTab() {
     {
       label: 'Pagos realizados',
       value: String(data?.paymentCount ?? 0),
-      accent: 'bg-blue-50 text-blue-700',
+      accent: 'bg-primary-50 text-primary-700',
     },
     {
       label: 'Pendiente de cobro',

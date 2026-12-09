@@ -113,28 +113,45 @@ export class ReportsService {
       clinicId,
       ...(start && end && { dateTime: { gte: start, lt: end } }),
     };
-    const data = await this.prisma.appointment.groupBy({
-      by: ['doctorId'],
+
+    // Una sola agregación por médico/estado; sin N+1.
+    const statusCounts = await this.prisma.appointment.groupBy({
+      by: ['doctorId', 'status'],
       where,
       _count: { _all: true },
     });
-    const enriched = await Promise.all(
-      data.map(async (d) => {
-        const doctor = await this.prisma.user.findUnique({
-          where: { id: d.doctorId },
-          select: { firstName: true, lastName: true },
-        });
-        const completed = await this.prisma.appointment.count({
-          where: { ...where, doctorId: d.doctorId, status: AppointmentStatus.COMPLETED },
-        });
-        return {
-          doctorId: d.doctorId,
-          doctorName: doctor ? `${doctor.firstName} ${doctor.lastName}` : '',
-          total: d._count._all,
-          completed,
-        };
-      }),
-    );
+
+    const totals = new Map<string, number>();
+    const completed = new Map<string, number>();
+    for (const row of statusCounts) {
+      totals.set(row.doctorId, (totals.get(row.doctorId) ?? 0) + row._count._all);
+      if (row.status === AppointmentStatus.COMPLETED) {
+        completed.set(
+          row.doctorId,
+          (completed.get(row.doctorId) ?? 0) + row._count._all,
+        );
+      }
+    }
+
+    const doctorIds = Array.from(totals.keys());
+    const doctors = doctorIds.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: doctorIds } },
+          select: { id: true, firstName: true, lastName: true },
+        })
+      : [];
+    const doctorMap = new Map(doctors.map((doctor) => [doctor.id, doctor]));
+
+    const enriched = doctorIds.map((doctorId) => {
+      const doctor = doctorMap.get(doctorId);
+      return {
+        doctorId,
+        doctorName: doctor ? `${doctor.firstName} ${doctor.lastName}` : '',
+        total: totals.get(doctorId) ?? 0,
+        completed: completed.get(doctorId) ?? 0,
+      };
+    });
+
     return { success: true, data: enriched.sort((a, b) => b.total - a.total) };
   }
 
@@ -200,18 +217,23 @@ export class ReportsService {
       orderBy: { _count: { cie10CodeId: 'desc' } },
       take: 20,
     });
-    const enriched = await Promise.all(
-      topDiagnoses.map(async (d) => {
-        const code = await this.prisma.cie10Code.findUnique({
-          where: { id: d.cie10CodeId },
-        });
-        return {
-          code: code?.code,
-          description: code?.description,
-          count: d._count._all,
-        };
-      }),
-    );
+    const codeIds = topDiagnoses.map((diagnosis) => diagnosis.cie10CodeId);
+    const codes = codeIds.length
+      ? await this.prisma.cie10Code.findMany({
+          where: { id: { in: codeIds } },
+          select: { id: true, code: true, description: true },
+        })
+      : [];
+    const codeMap = new Map(codes.map((code) => [code.id, code]));
+
+    const enriched = topDiagnoses.map((diagnosis) => {
+      const code = codeMap.get(diagnosis.cie10CodeId);
+      return {
+        code: code?.code,
+        description: code?.description,
+        count: diagnosis._count._all,
+      };
+    });
     return { success: true, data: enriched };
   }
 

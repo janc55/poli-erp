@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Post, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
@@ -11,7 +11,6 @@ import {
 } from './dto/login.dto';
 import { Public } from '../../shared/decorators/auth.decorators';
 import { CurrentUser, AuthUser } from '../../shared/decorators/current-user.decorator';
-import { JwtAuthGuard } from '../../shared/guards/auth.guards';
 import { AuditService } from '../../shared/audit/audit.service';
 
 @ApiTags('auth')
@@ -45,7 +44,6 @@ export class AuthController {
   }
 
   @Post('logout')
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   async logout(
     @Body() dto: RefreshTokenDto,
@@ -64,14 +62,12 @@ export class AuthController {
   }
 
   @Get('me')
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   me(@CurrentUser() user: AuthUser) {
     return this.authService.me(user.id);
   }
 
   @Post('change-password')
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   changePassword(@CurrentUser() user: AuthUser, @Body() dto: ChangePasswordDto) {
     return this.authService.changePassword(user.id, dto);

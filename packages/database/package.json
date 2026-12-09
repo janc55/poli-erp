@@ -6,10 +6,13 @@
   "types": "./dist/index.d.ts",
   "scripts": {
     "generate": "dotenv -e ../../.env -- prisma generate",
+    "generate:ci": "prisma generate",
     "migrate:dev": "dotenv -e ../../.env -- prisma migrate dev",
     "migrate:deploy": "dotenv -e ../../.env -- prisma migrate deploy",
+    "migrate:deploy:ci": "prisma migrate deploy",
     "migrate:reset": "dotenv -e ../../.env -- prisma migrate reset",
     "seed": "dotenv -e ../../.env -- tsx prisma/seed.ts",
+    "seed:prod": "tsx prisma/seed.ts",
     "studio": "dotenv -e ../../.env -- prisma studio",
     "build": "tsc",
     "lint": "echo \"No lint configured\"",
@@ -20,6 +23,7 @@
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
+    "@types/node": "^22.10.2",
     "bcryptjs": "^2.4.3",
     "dotenv-cli": "^7.4.4",
     "prisma": "^6.1.0",

@@ -1,0 +1,205 @@
+# Despliegue en Dokploy (VPS)
+
+Guía operativa para desplegar Poli-ERP con Dockerfiles multi-stage. Nixpacks queda como respaldo.
+
+## 1. Arquitectura
+
+```text
+Internet (HTTPS/WSS)
+  └── Traefik (Dokploy)
+      ├── https://erp.tudominio.com      → Web Next.js :3000
+      └── https://api.erp.tudominio.com  → API NestJS :3001
+                                             ├── REST /api
+                                             ├── Socket.IO /socket.io
+                                             ├── /api/health (público)
+                                             └── volumen /app/uploads
+                                                    │
+                                             PostgreSQL 16 (red interna)
+```
+
+## 2. Servicios en Dokploy
+
+### 2.1 PostgreSQL
+
+- Crear un servicio **Database → PostgreSQL 15/16**.
+- Volumen persistente en `/var/lib/postgresql/data`.
+- No exponer el puerto `5432` a Internet.
+- Configurar backups diarios a S3/Backblaze B2 con retención de 14–30 días.
+- Guardar la URL interna: `postgresql://USER:PASSWORD@INTERNAL_HOST:5432/poli_erp?schema=public`.
+
+### 2.2 API (`poli-erp-api`)
+
+- **Source:** repositorio Git, branch `main`.
+- **Build type:** Dockerfile.
+- **Build context:** `.` (raíz del monorepo).
+- **Dockerfile path:** `apps/api/Dockerfile`.
+- **Domain:** `https://api.tudominio.com` → puerto interno `3001`.
+- **Volume:** `poli-erp-uploads` → `/app/uploads`.
+- **Healthcheck HTTP:** `/api/health` (el endpoint es público y consulta la BD).
+
+Variables obligatorias:
+
+Plantilla completa: `.env.production.example`.
+
+```env
+NODE_ENV=production
+API_PORT=3001
+DATABASE_URL=postgresql://USER:PASSWORD@INTERNAL_PG_HOST:5432/poli_erp?schema=public
+CORS_ORIGIN=https://erp.tudominio.com
+JWT_SECRET=<openssl rand -base64 48>
+JWT_EXPIRES_IN=15m
+JWT_REFRESH_SECRET=<openssl rand -base64 48>
+JWT_REFRESH_EXPIRES_IN=7d
+ENABLE_FISCAL_INVOICING=false
+ENABLE_LEGACY_BILLING_WRITES=false
+ENABLE_SWAGGER=false
+STORAGE_DRIVER=local
+STORAGE_LOCAL_PATH=/app/uploads
+RATE_LIMIT_TTL=60
+RATE_LIMIT_MAX=100
+```
+
+Para el primer seed (solo una vez):
+
+```env
+SUPER_ADMIN_EMAIL=admin@tudominio.com
+SUPER_ADMIN_PASSWORD=<clave-larga-y-única>
+SUPER_ADMIN_FIRST_NAME=Administrador
+SUPER_ADMIN_LAST_NAME=General
+```
+
+El contenedor ejecuta `prisma migrate deploy` automáticamente en `apps/api/docker-entrypoint.sh`.
+
+### 2.3 Web (`poli-erp-web`)
+
+- **Build type:** Dockerfile.
+- **Build context:** `.`
+- **Dockerfile path:** `apps/web/Dockerfile`.
+- **Domain:** `https://erp.tudominio.com` → puerto interno `3000`.
+- **Build args** (se incrustan en el bundle, requieren rebuild al cambiar):
+  - `NEXT_PUBLIC_API_URL=https://api.tudominio.com`
+  - `NEXT_PUBLIC_ENABLE_FISCAL_INVOICING=false`
+- **Runtime:** `PORT=3000`, `HOSTNAME=0.0.0.0`, `NODE_ENV=production`.
+
+## 3. Migraciones y seed
+
+El arranque de la API aplica migraciones pendientes:
+
+```sh
+prisma migrate deploy --schema=./packages/database/prisma/schema.prisma
+```
+
+Seed inicial (idempotente):
+
+```sh
+docker compose exec api pnpm --filter @poli-erp/database run seed:prod
+```
+
+En Dokploy, ejecutar una sola vez desde la consola del contenedor API o como job:
+
+```sh
+pnpm --filter @poli-erp/database run seed:prod
+```
+
+El seed de producción:
+
+- crea/actualiza la clínica, permisos, roles, códigos CIE-10 base, plan de cuentas, centros de costo, gestión fiscal y mapeos;
+- crea **solo** el `SUPER_ADMIN` definido por variables de entorno;
+- **no** crea usuarios demo ni imprime contraseñas demo;
+- por defecto **no** crea especialidades, consultorios, servicios, aseguradoras, proveedor, productos ni feriados demo;
+- si se define `SEED_DEMO_DATA=true`, carga esos catálogos de ejemplo una sola vez para arrancar más rápido;
+- falla si `NODE_ENV=production` y faltan `SUPER_ADMIN_EMAIL`/`SUPER_ADMIN_PASSWORD`.
+
+## 4. Build local de imágenes
+
+```sh
+docker build -f apps/api/Dockerfile -t poli-erp-api .
+
+docker build \
+  --build-arg NEXT_PUBLIC_API_URL=http://localhost:3001 \
+  --build-arg NEXT_PUBLIC_ENABLE_FISCAL_INVOICING=false \
+  -f apps/web/Dockerfile -t poli-erp-web .
+```
+
+## 5. Smoke local con Docker Compose
+
+```sh
+docker compose up -d --build
+docker compose exec api pnpm --filter @poli-erp/database run seed:prod
+```
+
+Verificaciones:
+
+```sh
+curl -i http://localhost:3001/api/health
+curl -i http://localhost:3000/login
+```
+
+- Health debe devolver `200` y `database: "up"`.
+- Login con `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD`.
+- Probar `/queue` en el navegador y confirmar WebSocket.
+- Subir un documento, reiniciar el contenedor API y descargarlo de nuevo:
+
+```sh
+docker compose restart api
+```
+
+El volumen `api_uploads` debe conservar el archivo.
+
+Detener y limpiar:
+
+```sh
+docker compose down
+# docker compose down -v   # elimina también la BD y uploads locales
+```
+
+## 6. Nixpacks (respaldo)
+
+Si no se usa Dockerfile:
+
+- API: `NIXPACKS_CONFIG_FILE=nixpacks.api.toml`.
+- Web: `NIXPACKS_CONFIG_FILE=nixpacks.web.toml`.
+
+Ambos configs ya ejecutan comandos sin `dotenv-cli` y usan las variables inyectadas por Dokploy.
+
+## 7. Backups, monitoreo y operación
+
+- Configurar backups diarios de PostgreSQL en Dokploy con retención 14–30 días.
+- Backup manual de respaldo:
+
+```sh
+DATABASE_URL='postgresql://...' BACKUP_DIR=/backups sh scripts/backup-postgres.sh
+```
+
+- Restauración de prueba:
+
+```sh
+DATABASE_URL='postgresql://.../poli_erp_restore' CONFIRM_RESTORE=yes \
+  sh scripts/restore-postgres.sh /backups/poli-erp-<timestamp>.dump
+```
+
+- Monitoreo: `GET /api/health` cada 60 s y `GET /login` cada 5 min.
+- Alertas: caída, 5xx repetidos, backup fallido, disco > 80 %, memoria > 90 %.
+- Smoke de producción:
+
+```sh
+API_URL=https://api.<dominio> WEB_URL=https://erp.<dominio> \
+SMOKE_EMAIL=<admin> SMOKE_PASSWORD=<clave> EXPECT_SWAGGER=false \
+node scripts/smoke-prod.mjs
+```
+
+Ver `docs/OPERATIONS.md` y `docs/GO_LIVE_CHECKLIST.md`.
+
+## 8. Checklist post-despliegue
+
+- [ ] `docker build` de API y Web termina sin errores.
+- [ ] API arranca sobre BD vacía y aplica migraciones.
+- [ ] `/api/health` devuelve `200` con `database: "up"`.
+- [ ] Login funciona contra la API sin errores CORS.
+- [ ] La sesión persiste al recargar.
+- [ ] `/queue` establece Socket.IO por `wss://`.
+- [ ] Un documento subido sobrevive al reinicio del contenedor API.
+- [ ] Backup de PostgreSQL ejecutado y restauración probada.
+- [ ] `ENABLE_SWAGGER=false` en producción.
+- [ ] Contraseñas demo ausentes; `SUPER_ADMIN_PASSWORD` rotada.
+- [ ] Límites de memoria sugeridos: API 1024 MB, Web 512 MB, PostgreSQL 1024 MB.

@@ -1,5 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { LabOrderStatus } from '@poli-erp/database';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { LabOrderStatus, Prisma } from '@poli-erp/database';
 import { PrismaService } from '../../shared/prisma/prisma.service';
 import { AuditService } from '../../shared/audit/audit.service';
 import {
@@ -93,34 +97,76 @@ export class LabOrdersService {
     id: string,
     dto: RecordResultDto,
   ) {
+    // Valida sede y existencia de la orden antes de abrir la transacción.
     await this.findOne(clinicId, id);
-    for (const item of dto.items) {
-      await this.prisma.labOrderItem.update({
-        where: { id: item.examTypeId },
-        data: {
-          result: item.result as object | undefined,
-          resultNotes: item.resultNotes,
-          ...(item.result && { completedAt: new Date() }),
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      for (const item of dto.items) {
+        const where = item.labOrderItemId
+          ? { id: item.labOrderItemId, labOrderId: id }
+          : item.examTypeId
+            ? { labOrderId: id, examTypeId: item.examTypeId }
+            : null;
+
+        if (!where) {
+          throw new BadRequestException(
+            'Cada resultado debe incluir labOrderItemId o examTypeId',
+          );
+        }
+
+        const orderItem = await tx.labOrderItem.findFirst({ where });
+        if (!orderItem) {
+          throw new NotFoundException(
+            'El ítem de laboratorio no pertenece a esta orden',
+          );
+        }
+
+        const hasResult = item.result !== undefined && item.result !== null;
+        await tx.labOrderItem.update({
+          where: { id: orderItem.id },
+          data: {
+            result: hasResult
+              ? (item.result as Prisma.InputJsonValue)
+              : Prisma.JsonNull,
+            resultNotes: item.resultNotes,
+            ...(hasResult && { completedAt: new Date() }),
+          },
+        });
+      }
+
+      const orderItems = await tx.labOrderItem.findMany({
+        where: { labOrderId: id },
+        select: { completedAt: true },
+      });
+      const status =
+        orderItems.length > 0 && orderItems.every((item) => item.completedAt)
+          ? LabOrderStatus.COMPLETED
+          : LabOrderStatus.IN_PROGRESS;
+
+      const labOrder = await tx.labOrder.update({
+        where: { id },
+        data: { status },
+        include: {
+          items: { include: { examType: true } },
+          patient: true,
+          doctor: { select: { firstName: true, lastName: true } },
         },
       });
-    }
-    const allCompleted = await this.prisma.labOrderItem.findMany({
-      where: { labOrderId: id },
+
+      await this.audit.log(
+        {
+          userId,
+          action: 'UPDATE',
+          entity: 'LabOrder',
+          entityId: id,
+          newData: { status, updatedItems: dto.items.length },
+        },
+        tx,
+      );
+
+      return labOrder;
     });
-    const status = allCompleted.every((i) => i.completedAt)
-      ? LabOrderStatus.COMPLETED
-      : LabOrderStatus.IN_PROGRESS;
-    const updated = await this.prisma.labOrder.update({
-      where: { id },
-      data: { status },
-    });
-    await this.audit.log({
-      userId,
-      action: 'UPDATE',
-      entity: 'LabOrder',
-      entityId: id,
-      newData: { status },
-    });
+
     return { success: true, data: updated };
   }
 

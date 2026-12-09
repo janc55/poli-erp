@@ -1,4 +1,4 @@
-import {
+﻿import {
   Body,
   Controller,
   Get,
@@ -7,14 +7,18 @@ import {
   Post,
   Put,
   Query,
+  Res,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { MedicalRecordsService } from './medical-records.service';
 import {
   CreateMedicalRecordDto,
   SignMedicalRecordDto,
   UpdateMedicalRecordDto,
 } from './dto/medical-record.dto';
+import { PdfService } from '../../shared/pdf/pdf.service';
+import { sendPdf } from '../../shared/pdf/send-pdf';
 import { PaginationQueryDto } from '../../shared/dto/pagination.dto';
 import { CurrentUser, AuthUser } from '../../shared/decorators/current-user.decorator';
 import { RequirePermissions } from '../../shared/decorators/auth.decorators';
@@ -23,7 +27,10 @@ import { RequirePermissions } from '../../shared/decorators/auth.decorators';
 @ApiBearerAuth()
 @Controller('medical-records')
 export class MedicalRecordsController {
-  constructor(private service: MedicalRecordsService) {}
+  constructor(
+    private service: MedicalRecordsService,
+    private pdf: PdfService,
+  ) {}
 
   @Get()
   @RequirePermissions('medical-records:read')
@@ -50,6 +57,17 @@ export class MedicalRecordsController {
   @RequirePermissions('medical-records:read')
   versions(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.service.versions(user.clinicId, id);
+  }
+
+  @Get(':id/pdf')
+  @RequirePermissions('medical-records:read')
+  async downloadPdf(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    const buffer = await this.pdf.medicalRecordPdf(user.clinicId, id);
+    sendPdf(res, buffer, `informe-${id}.pdf`);
   }
 
   @Post()

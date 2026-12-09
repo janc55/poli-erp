@@ -5,8 +5,9 @@ Monorepo del sistema de gestión para el Policonsultorio UNIOR. Cubre pacientes,
 ## Stack
 
 - **Backend:** NestJS 10 (TypeScript) · Prisma 6 · PostgreSQL · JWT + Passport · Swagger · helmet + Throttler · WebSockets (Socket.io) para OPD en tiempo real
-- **Frontend:** Next.js 14 (App Router) · React 18 · Tailwind CSS · TypeScript
+- **Frontend:** Next.js 15 (App Router) · React 19 · Tailwind CSS · TypeScript
 - **Tooling:** pnpm 9 workspaces · Turborepo · dotenv-cli
+- **Despliegue:** Dockerfiles multi-stage + Docker Compose local + Dokploy/Nixpacks (ver `docs/DEPLOY_DOKPLOY.md`)
 - **Sin Docker** — todo corre sobre Postgres local gestionado por pgAdmin
 
 ## Estructura
@@ -68,7 +69,7 @@ poli-erp/
 
 ## Requisitos
 
-- Node.js ≥ 20
+- Node.js ≥ 22.12
 - pnpm ≥ 9 (`corepack enable && corepack prepare pnpm@9.15.4 --activate`)
 - PostgreSQL 15+ corriendo localmente (gestionado con pgAdmin)
 
@@ -126,14 +127,18 @@ pnpm dev
 | `pnpm dev`                 | Inicia API + Web en paralelo                      |
 | `pnpm build`               | Compila todos los paquetes                        |
 | `pnpm lint`                | Lint de todos los paquetes                        |
-| `pnpm test`                | Tests unitarios del backend (jest)                |
-| `pnpm --filter api test:e2e` | Tests E2E con Supertest                         |
+| `pnpm test`                | Tests unitarios de API + Web                      |
+| `pnpm test:e2e`            | Tests E2E con Supertest                           |
+| `pnpm audit`               | Auditoría de dependencias de producción           |
+| `pnpm smoke:prod`          | Smoke HTTP de producción (health/login/Socket/upload) |
 | `pnpm db:generate`         | Genera el cliente Prisma                          |
 | `pnpm db:migrate`          | Crea/aplica migraciones en desarrollo             |
 | `pnpm db:migrate:deploy`   | Aplica migraciones en producción                  |
-| `pnpm db:seed`             | Datos iniciales (clínica + 8 usuarios + catálogos) |
+| `pnpm db:migrate:deploy:ci`| Migraciones sin dotenv (CI/Docker)                |
+| `pnpm db:seed`             | Datos iniciales + plan contable                    |
+| `pnpm db:seed:prod`        | Seed de producción (sin datos demo por defecto)   |
 | `pnpm db:studio`           | UI Prisma para inspeccionar la BD                 |
-| `pnpm db:reset`            | ⚠️  Resetea toda la BD                            |
+| `pnpm db:reset`            | ⚠️ Resetea toda la BD                            |
 | `pnpm clean`               | Limpia builds, turbo cache, node_modules          |
 
 ## Arquitectura técnica
@@ -270,16 +275,28 @@ GET    /api/reports/clinical?start=&end=
 - `forbidNonWhitelisted: true` en el `ValidationPipe` global
 - `@Public()` decorator por endpoint para excepciones explícitas
 
+## Documentación
+
+- [Identidad visual y modo oscuro](docs/BRAND.md)
+- [Despliegue en Dokploy](docs/DEPLOY_DOKPLOY.md)
+- [Checklist de go-live](docs/GO_LIVE_CHECKLIST.md)
+- [Runbook de operaciones](docs/OPERATIONS.md)
+- [Guía de migraciones](docs/MIGRATIONS.md)
+- [Manual por rol](docs/ROLES.md)
+- [Auditoría de seguridad](docs/SECURITY_AUDIT.md)
+- [Performance y consultas](docs/PERFORMANCE.md)
+- [Changelog](CHANGELOG.md)
+
 ## Roadmap
 
 - [ ] Notificaciones Twilio/SendGrid (recordatorios SMS/email) — stubs ya listos en `.env`
-- [ ] Subida de documentos a S3 (`@nestjs/platform-storage` o `aws-sdk`)
-- [ ] Reportes con exportación real Excel/PDF (`exceljs` + `pdfkit`)
+- [x] Subida de documentos a S3 (implementado; driver `local`/`s3`)
+- [x] Reportes con exportación real Excel/PDF (`exceljs` + `pdfkit`)
 - [ ] Búsqueda global transversal (pacientes/citas/HCE)
-- [ ] Módulo de contabilidad (libro diario, plan de cuentas)
+- [x] Módulo de contabilidad (libro diario, mayor, estados financieros)
 - [ ] Telemedicina (videollamadas)
-- [ ] Tests E2E adicionales (Playwright en web, más Supertest en API)
-- [ ] CI/CD (GitHub Actions para lint + build + tests)
+- [x] Tests E2E de flujos críticos con Supertest
+- [x] CI/CD y despliegue determinista (Dockerfiles + Dokploy)
 
 ## Stack
 
@@ -290,7 +307,7 @@ GET    /api/reports/clinical?start=&end=
 | DB | PostgreSQL | 15+ |
 | Auth | JWT (passport-jwt) | — |
 | Realtime | Socket.io | 4.x |
-| Frontend | Next.js | 14.2.x |
+| Frontend | Next.js | 15.5.x |
 | UI | Tailwind CSS | 3.4.x |
 | Build tooling | Turborepo | 2.3.x |
 | Package manager | pnpm | 9.15.x |

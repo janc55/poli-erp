@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import type { Prisma } from '@poli-erp/database';
 import { PrismaService } from '../prisma/prisma.service';
 
 export interface AuditInput {
@@ -32,9 +33,10 @@ export class AuditService {
 
   constructor(private prisma: PrismaService) {}
 
-  async log(input: AuditInput) {
+  async log(input: AuditInput, tx?: Prisma.TransactionClient) {
+    const client = tx ?? this.prisma;
     try {
-      await this.prisma.audit.create({
+      await client.audit.create({
         data: {
           userId: input.userId,
           action: input.action,

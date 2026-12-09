@@ -1,7 +1,6 @@
 import {
   Body,
   Controller,
-  Delete,
   Get,
   Param,
   Patch,
@@ -36,7 +35,10 @@ export class UsersController {
   }
 
   @Get('doctors')
-  @RequirePermissions('users:read')
+  // El listado de médicos es necesario para agendar; no debe quedar
+  // restringido al rol administrativo del controller.
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.RECEPTION, Role.DOCTOR, Role.NURSE)
+  @RequirePermissions('appointments:read')
   doctors(@CurrentUser() user: AuthUser) {
     return this.service.findDoctors(user.clinicId);
   }

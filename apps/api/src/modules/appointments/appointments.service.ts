@@ -4,7 +4,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { AppointmentStatus, AppointmentType, QueueStatus } from '@poli-erp/database';
+import {
+  AppointmentStatus,
+  AppointmentType,
+  Prisma,
+  QueueStatus,
+} from '@poli-erp/database';
 import { PrismaService } from '../../shared/prisma/prisma.service';
 import { QueueGateway } from '../queue/queue.gateway';
 import { AuditService } from '../../shared/audit/audit.service';
@@ -81,7 +86,12 @@ export class AppointmentsService {
     return { success: true, data: appointment };
   }
 
-  async create(clinicId: string, userId: string, dto: CreateAppointmentDto) {
+  async create(
+    clinicId: string,
+    userId: string,
+    dto: CreateAppointmentDto,
+    user?: AuthUser,
+  ) {
     // Verificar disponibilidad
     await this.checkSlotAvailability(
       clinicId,
@@ -89,6 +99,8 @@ export class AppointmentsService {
       dto.dateTime,
       dto.duration ?? 30,
       dto.roomId,
+      undefined,
+      this.canOverbook(user),
     );
 
     const appointment = await this.prisma.appointment.create({
@@ -117,19 +129,25 @@ export class AppointmentsService {
     return { success: true, data: appointment };
   }
 
-  async update(clinicId: string, id: string, dto: UpdateAppointmentDto) {
+  async update(
+    clinicId: string,
+    id: string,
+    dto: UpdateAppointmentDto,
+    user?: AuthUser,
+  ) {
     const existing = await this.findOne(clinicId, id);
     if (existing.data.status === AppointmentStatus.CANCELLED) {
       throw new BadRequestException('No se puede modificar una cita cancelada');
     }
-    if (dto.dateTime && dto.doctorId) {
+    if (dto.dateTime || dto.doctorId || dto.roomId) {
       await this.checkSlotAvailability(
         clinicId,
-        dto.doctorId,
-        dto.dateTime,
+        dto.doctorId ?? existing.data.doctorId,
+        dto.dateTime ?? existing.data.dateTime.toISOString(),
         dto.duration ?? existing.data.duration,
         dto.roomId ?? existing.data.roomId ?? undefined,
         id,
+        this.canOverbook(user),
       );
     }
     const updated = await this.prisma.appointment.update({
@@ -164,7 +182,12 @@ export class AppointmentsService {
     return { success: true, data: updated };
   }
 
-  async reschedule(clinicId: string, id: string, dto: RescheduleAppointmentDto) {
+  async reschedule(
+    clinicId: string,
+    id: string,
+    dto: RescheduleAppointmentDto,
+    user?: AuthUser,
+  ) {
     const existing = await this.prisma.appointment.findFirst({
       where: { id, clinicId },
     });
@@ -180,6 +203,7 @@ export class AppointmentsService {
       existing.duration,
       existing.roomId ?? undefined,
       id,
+      this.canOverbook(user),
     );
 
     const newAppointment = await this.prisma.appointment.create({
@@ -206,7 +230,7 @@ export class AppointmentsService {
     return { success: true, data: newAppointment };
   }
 
-  async checkIn(clinicId: string, appointmentId: string) {
+  async checkIn(clinicId: string, appointmentId: string, actorId?: string) {
     const appointment = await this.prisma.appointment.findFirst({
       where: { id: appointmentId, clinicId },
       include: { queueEntry: true },
@@ -216,31 +240,117 @@ export class AppointmentsService {
       throw new BadRequestException('La cita ya tiene check-in registrado');
     }
 
-    const lastTurn = await this.prisma.queueEntry.findFirst({
-      where: { specialtyId: appointment.specialtyId },
-      orderBy: { turnNumber: 'desc' },
-    });
+    // El turno se reinicia por día calendario y por sede.
+    const now = new Date();
+    const queueDate = new Date(
+      Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()),
+    );
 
-    const turnNumber = (lastTurn?.turnNumber ?? 0) + 1;
-
-    const [updated, queueEntry] = await this.prisma.$transaction([
-      this.prisma.appointment.update({
-        where: { id: appointmentId },
-        data: { status: AppointmentStatus.CHECKED_IN },
-      }),
-      this.prisma.queueEntry.create({
-        data: {
-          appointmentId,
-          turnNumber,
-          specialtyId: appointment.specialtyId,
-          status: QueueStatus.WAITING,
-        },
-      }),
-    ]);
+    const result = await this.assignQueueTurn(
+      clinicId,
+      appointmentId,
+      queueDate,
+      actorId,
+    );
 
     this.queueGateway.emitQueueUpdate(clinicId, appointment.specialtyId);
 
-    return { success: true, data: { appointment: updated, queueEntry } };
+    return {
+      success: true,
+      data: { appointment: result.updated, queueEntry: result.queueEntry },
+    };
+  }
+
+  private async assignQueueTurn(
+    clinicId: string,
+    appointmentId: string,
+    queueDate: Date,
+    actorId?: string,
+  ) {
+    const maxAttempts = 5;
+
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.prisma.$transaction(
+          async (tx) => {
+            const appointment = await tx.appointment.findFirst({
+              where: { id: appointmentId, clinicId },
+              include: { queueEntry: true },
+            });
+            if (!appointment) {
+              throw new NotFoundException('Cita no encontrada');
+            }
+            if (appointment.queueEntry) {
+              throw new BadRequestException(
+                'La cita ya tiene check-in registrado',
+              );
+            }
+
+            const lastTurn = await tx.queueEntry.findFirst({
+              where: {
+                clinicId,
+                specialtyId: appointment.specialtyId,
+                queueDate,
+              },
+              orderBy: { turnNumber: 'desc' },
+              select: { turnNumber: true },
+            });
+
+            const turnNumber = (lastTurn?.turnNumber ?? 0) + 1;
+
+            const updated = await tx.appointment.update({
+              where: { id: appointmentId },
+              data: { status: AppointmentStatus.CHECKED_IN },
+            });
+
+            const queueEntry = await tx.queueEntry.create({
+              data: {
+                appointmentId,
+                clinicId,
+                queueDate,
+                turnNumber,
+                specialtyId: appointment.specialtyId,
+                status: QueueStatus.WAITING,
+              },
+            });
+
+            if (actorId) {
+              await this.audit.log(
+                {
+                  userId: actorId,
+                  action: 'CHECK_IN',
+                  entity: 'Appointment',
+                  entityId: appointmentId,
+                  newData: {
+                    queueEntryId: queueEntry.id,
+                    turnNumber,
+                    queueDate: queueDate.toISOString(),
+                  },
+                },
+                tx,
+              );
+            }
+
+            return { updated, queueEntry };
+          },
+          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+        );
+      } catch (error) {
+        if (this.isRetryableTurnError(error) && attempt < maxAttempts) {
+          continue;
+        }
+        throw error;
+      }
+    }
+  }
+
+  private isRetryableTurnError(error: unknown): boolean {
+    if (!(error instanceof Prisma.PrismaClientKnownRequestError)) {
+      return false;
+    }
+    // P2002: unique constraint (turno tomado por otra transacción).
+    // P2034: write conflict/deadlock en transacción serializable.
+    return error.code === 'P2002' || error.code === 'P2034';
   }
 
   async confirm(clinicId: string, id: string) {
@@ -298,8 +408,15 @@ export class AppointmentsService {
   }
 
   async getWaitingList(clinicId: string, user?: AuthUser) {
+    const now = new Date();
+    const queueDate = new Date(
+      Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()),
+    );
+
     const data = await this.prisma.queueEntry.findMany({
       where: {
+        clinicId,
+        queueDate,
         status: { in: [QueueStatus.WAITING, QueueStatus.IN_CONSULTATION] },
         appointment: {
           clinicId,
@@ -368,6 +485,10 @@ export class AppointmentsService {
     return { success: true, data };
   }
 
+  private canOverbook(user?: AuthUser): boolean {
+    return user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
+  }
+
   private async checkSlotAvailability(
     clinicId: string,
     doctorId: string,
@@ -375,48 +496,103 @@ export class AppointmentsService {
     duration: number,
     roomId?: string,
     excludeAppointmentId?: string,
+    allowOverbook = false,
   ) {
     const start = new Date(dateTime);
+    if (Number.isNaN(start.getTime())) {
+      throw new BadRequestException('Fecha/hora de la cita inválida');
+    }
+
     const end = new Date(start.getTime() + duration * 60_000);
+    const dayStart = new Date(start);
+    dayStart.setHours(0, 0, 0, 0);
+    const dayEnd = new Date(dayStart);
+    dayEnd.setDate(dayEnd.getDate() + 1);
 
-    const conflict = await this.prisma.appointment.findFirst({
-      where: {
-        clinicId,
-        doctorId,
-        status: { notIn: [AppointmentStatus.CANCELLED, AppointmentStatus.NO_SHOW] },
-        dateTime: { lt: end },
-        ...(excludeAppointmentId && { id: { not: excludeAppointmentId } }),
-        // Slot termina después del inicio
-        // Como no hay campo endTime, validamos con solapamiento por inicio+duration
-      },
-    });
+    // Horario y feriados: un ADMIN/SUPER_ADMIN puede forzar un sobrecupo,
+    // pero el consultorio sigue protegido contra doble ocupación.
+    if (!allowOverbook) {
+      const [schedules, holidays] = await Promise.all([
+        this.prisma.doctorSchedule.findMany({
+          where: { doctorId, isActive: true },
+        }),
+        this.prisma.holiday.findMany({
+          where: {
+            date: { gte: dayStart, lt: dayEnd },
+            OR: [{ clinicId: null }, { clinicId }],
+          },
+          select: { id: true },
+        }),
+      ]);
 
-    // Validación manual de solapamiento
-    if (conflict) {
-      const conflictEnd = new Date(conflict.dateTime.getTime() + conflict.duration * 60_000);
-      const overlaps = start < conflictEnd && end > conflict.dateTime;
-      if (overlaps) {
-        throw new ConflictException('El médico ya tiene una cita en ese horario');
+      if (holidays.length > 0) {
+        throw new ConflictException(
+          'La fecha seleccionada es feriado y no admite citas',
+        );
+      }
+
+      const dayOfWeek = start.getDay();
+      const time = `${String(start.getHours()).padStart(2, '0')}:${String(
+        start.getMinutes(),
+      ).padStart(2, '0')}`;
+      const withinSchedule = schedules.some(
+        (schedule) =>
+          schedule.dayOfWeek === dayOfWeek &&
+          time >= schedule.startTime &&
+          time < schedule.endTime,
+      );
+
+      if (!withinSchedule) {
+        throw new ConflictException(
+          'El médico no tiene horario disponible en ese día/hora',
+        );
       }
     }
 
-    if (roomId) {
-      const roomConflict = await this.prisma.appointment.findFirst({
-        where: {
-          clinicId,
-          roomId,
-          status: { notIn: [AppointmentStatus.CANCELLED, AppointmentStatus.NO_SHOW] },
-          dateTime: { lt: end },
-          ...(excludeAppointmentId && { id: { not: excludeAppointmentId } }),
-        },
-      });
-      if (roomConflict) {
-        const conflictEnd = new Date(roomConflict.dateTime.getTime() + roomConflict.duration * 60_000);
-        const overlaps = start < conflictEnd && end > roomConflict.dateTime;
-        if (overlaps) {
-          throw new ConflictException('El consultorio ya está ocupado en ese horario');
-        }
-      }
+    const baseWhere = {
+      clinicId,
+      status: {
+        notIn: [AppointmentStatus.CANCELLED, AppointmentStatus.NO_SHOW],
+      },
+      dateTime: { gte: dayStart, lt: dayEnd },
+      ...(excludeAppointmentId && { id: { not: excludeAppointmentId } }),
+    };
+
+    const [doctorAppointments, roomAppointments] = await Promise.all([
+      allowOverbook
+        ? Promise.resolve([])
+        : this.prisma.appointment.findMany({
+            where: { ...baseWhere, doctorId },
+            select: { id: true, dateTime: true, duration: true },
+          }),
+      roomId
+        ? this.prisma.appointment.findMany({
+            where: { ...baseWhere, roomId },
+            select: { id: true, dateTime: true, duration: true },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const overlaps = (appointment: {
+      dateTime: Date;
+      duration: number;
+    }): boolean => {
+      const appointmentEnd = new Date(
+        appointment.dateTime.getTime() + appointment.duration * 60_000,
+      );
+      return start < appointmentEnd && end > appointment.dateTime;
+    };
+
+    if (!allowOverbook && doctorAppointments.some(overlaps)) {
+      throw new ConflictException(
+        'El médico ya tiene una cita en ese horario',
+      );
+    }
+
+    if (roomAppointments.some(overlaps)) {
+      throw new ConflictException(
+        'El consultorio ya está ocupado en ese horario',
+      );
     }
   }
 }

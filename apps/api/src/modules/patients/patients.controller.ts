@@ -46,7 +46,7 @@ export class PatientsController {
     if (user.role === 'DOCTOR') {
       throw new ForbiddenException('Los doctores no tienen permiso para registrar nuevos pacientes.');
     }
-    return this.service.create(user.clinicId, dto);
+    return this.service.create(user.clinicId, user.id, dto);
   }
 
   @Put(':id')
@@ -56,13 +56,13 @@ export class PatientsController {
     @Param('id') id: string,
     @Body() dto: UpdatePatientDto,
   ) {
-    return this.service.update(user.clinicId, id, dto);
+    return this.service.update(user.clinicId, user.id, id, dto);
   }
 
   @Patch(':id/deactivate')
   @RequirePermissions('patients:write')
   deactivate(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.service.deactivate(user.clinicId, id);
+    return this.service.deactivate(user.clinicId, user.id, id);
   }
 
   @Get(':id/medical-records')

@@ -7,8 +7,22 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
-import { IS_PUBLIC_KEY, ROLES_KEY, PERMISSIONS_KEY } from '../decorators/auth.decorators';
+import { Role } from '@poli-erp/database';
+import {
+  IS_PUBLIC_KEY,
+  ROLES_KEY,
+  PERMISSIONS_KEY,
+} from '../decorators/auth.decorators';
 import type { AuthUser } from '../decorators/current-user.decorator';
+
+function isPublic(reflector: Reflector, context: ExecutionContext): boolean {
+  return (
+    reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]) ?? false
+  );
+}
 
 @Injectable()
 export class JwtAuthGuard extends AuthGuard('jwt') {
@@ -17,12 +31,7 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
   }
 
   canActivate(context: ExecutionContext) {
-    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
-      context.getHandler(),
-      context.getClass(),
-    ]);
-
-    if (isPublic) return true;
+    if (isPublic(this.reflector, context)) return true;
     return super.canActivate(context);
   }
 
@@ -39,6 +48,8 @@ export class RolesGuard implements CanActivate {
   constructor(private reflector: Reflector) {}
 
   canActivate(context: ExecutionContext): boolean {
+    if (isPublic(this.reflector, context)) return true;
+
     const requiredRoles = this.reflector.getAllAndOverride<string[]>(ROLES_KEY, [
       context.getHandler(),
       context.getClass(),
@@ -48,6 +59,10 @@ export class RolesGuard implements CanActivate {
 
     const { user } = context.switchToHttp().getRequest<{ user?: AuthUser }>();
     if (!user) throw new ForbiddenException('Sin contexto de usuario');
+
+    // SUPER_ADMIN conserva acceso transversal, incluso si el decorador
+    // @Roles(...) no lo enumera explícitamente.
+    if (user.role === Role.SUPER_ADMIN) return true;
 
     if (!requiredRoles.includes(user.role)) {
       throw new ForbiddenException(
@@ -63,6 +78,8 @@ export class PermissionsGuard implements CanActivate {
   constructor(private reflector: Reflector) {}
 
   canActivate(context: ExecutionContext): boolean {
+    if (isPublic(this.reflector, context)) return true;
+
     const required = this.reflector.getAllAndOverride<string[]>(PERMISSIONS_KEY, [
       context.getHandler(),
       context.getClass(),
@@ -73,7 +90,13 @@ export class PermissionsGuard implements CanActivate {
     const req = context
       .switchToHttp()
       .getRequest<{ user?: AuthUser & { permissions?: string[] } }>();
-    const perms = req.user?.permissions ?? [];
+    const user = req.user;
+    if (!user) throw new ForbiddenException('Sin contexto de usuario');
+
+    // SUPER_ADMIN conserva acceso transversal a todos los módulos.
+    if (user.role === Role.SUPER_ADMIN) return true;
+
+    const perms = user.permissions ?? [];
     const ok = required.every((p) => perms.includes(p));
     if (!ok) {
       throw new ForbiddenException(

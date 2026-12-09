@@ -1,0 +1,82 @@
+# Runbook de operaciones
+
+## 1. Rutina diaria
+
+- Revisar `/api/health` (uptime, `database: "up"`).
+- Revisar errores 5xx en logs de API y Web.
+- Confirmar que el backup automático terminó correctamente.
+- Revisar cola OPD y caja del día si hay incidentes reportados.
+
+## 2. Backup y restauración
+
+### Backup manual
+
+```sh
+export DATABASE_URL='postgresql://...'
+export BACKUP_DIR=/backups
+export RETENTION_DAYS=30
+# Opcional: export BACKUP_S3_URI=s3://bucket/poli-erp
+sh scripts/backup-postgres.sh
+```
+
+El script genera `poli-erp-<timestamp>.dump` con permisos restrictivos y aplica retención.
+
+### Restauración
+
+Nunca restaurar sobre producción sin ventana de mantenimiento:
+
+```sh
+export DATABASE_URL='postgresql://.../poli_erp_restore'
+export CONFIRM_RESTORE=yes
+sh scripts/restore-postgres.sh /backups/poli-erp-20261204T030000Z.dump
+```
+
+Validar después:
+
+```sh
+pnpm --filter @poli-erp/database exec prisma migrate status
+psql "$DATABASE_URL" -c "SELECT COUNT(*) FROM clinics;"
+```
+
+## 3. Despliegue y rollback
+
+1. Merge a `main` con CI en verde.
+2. Dokploy → API/Web → Deploy (Dockerfile).
+3. Verificar `/api/health` y `/login`.
+4. Ejecutar `scripts/smoke-prod.mjs`.
+5. Si falla: rollback a la imagen/commit anterior en Dokploy y restaurar backup solo si hubo migración destructiva.
+
+Las migraciones son aditivas; el rollback normal no requiere restaurar la base.
+
+## 4. Monitoreo y alertas
+
+- Uptime checks: `GET /api/health` cada 60 s y `GET /login` cada 5 min.
+- Alertas: caída > 2 min, 5xx repetidos, backup fallido, disco > 80%, memoria > 90%.
+- Herramientas sugeridas: Uptime Kuma, Dokploy notifications, Grafana/Netdata si el VPS lo permite.
+- Logs: conservar al menos 14 días; no registrar tokens ni contraseñas.
+
+## 5. Incidentes
+
+| Síntoma | Primera acción |
+| :--- | :--- |
+| API unhealthy | `docker logs`, verificar `DATABASE_URL`, espacio en disco y salud de PostgreSQL. |
+| 502/504 en Web | Verificar que API esté healthy y el dominio apunte al puerto correcto. |
+| Error de migración | No reiniciar en bucle; revisar log de Prisma y `_prisma_migrations`. |
+| Uploads no persisten | Verificar volumen `poli-erp-uploads` y permisos sobre `/app/uploads`. |
+| Socket no conecta | Revisar TLS/WSS, CORS y que el proxy permita `Upgrade`. |
+| Login 429 | Esperar la ventana de 60 s o revisar `RATE_LIMIT_*`. |
+
+## 6. Rotación de secretos
+
+- Rotar `SUPER_ADMIN_PASSWORD` desde la UI o con el seed de producción.
+- Rotar JWT secret invalida todas las sesiones; hacerlo en ventana de mantenimiento.
+- Rotar claves S3 y actualizar variables en Dokploy.
+
+## 7. Consultas útiles
+
+```sh
+curl -i https://api.<dominio>/api/health
+curl -I https://erp.<dominio>/login
+docker stats --no-stream
+pnpm --filter @poli-erp/database exec prisma migrate status
+```
