@@ -113,17 +113,6 @@ export default function NotificationsPage() {
 
       {error ? <Alert tone="error">{error}</Alert> : null}
 
-      {rows.some((row) => row.provider === 'dry-run') ? (
-        <Alert tone="info">
-          Hay envíos simulados (dry-run): no llegaron al correo. Configura{' '}
-          <code className="rounded bg-white/60 px-1">RESEND_API_KEY</code> y{' '}
-          <code className="rounded bg-white/60 px-1">
-            NOTIFICATIONS_DRY_RUN=false
-          </code>
-          , y reinicia el API para enviar correos reales.
-        </Alert>
-      ) : null}
-
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
         <table className="w-full min-w-[860px] text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wider text-slate-500">
@@ -189,11 +178,6 @@ export default function NotificationsPage() {
                         ? 'Simulado'
                         : STATUS_LABELS[row.status] ?? row.status}
                     </span>
-                    {row.status === 'SENT' && row.provider === 'dry-run' ? (
-                      <p className="mt-1 max-w-[220px] text-[11px] text-blue-600">
-                        Dry-run: no se envió realmente.
-                      </p>
-                    ) : null}
                     {row.lastError ? (
                       <p className="mt-1 max-w-[220px] truncate text-[11px] text-red-600">
                         {row.lastError}
