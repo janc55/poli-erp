@@ -13,6 +13,7 @@ import {
 import { PrismaService } from '../../shared/prisma/prisma.service';
 import { QueueGateway } from '../queue/queue.gateway';
 import { AuditService } from '../../shared/audit/audit.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import {
   CreateAppointmentDto,
   RescheduleAppointmentDto,
@@ -27,6 +28,7 @@ export class AppointmentsService {
     private prisma: PrismaService,
     private queueGateway: QueueGateway,
     private audit: AuditService,
+    private notifications: NotificationsService,
   ) {}
 
   async findAll(clinicId: string, query: PaginationQueryDto, user?: AuthUser) {
@@ -53,7 +55,7 @@ export class AppointmentsService {
         skip,
         take: limit,
         include: {
-          patient: { select: { id: true, firstName: true, lastName: true, dni: true } },
+          patient: { select: { id: true, firstName: true, lastName: true, dni: true, phone: true } },
           doctor: { select: { id: true, firstName: true, lastName: true } },
           specialty: true,
           queueEntry: true,
@@ -126,6 +128,8 @@ export class AppointmentsService {
       newData: appointment,
     });
 
+    await this.notifications.onAppointmentCreated(appointment.id);
+
     return { success: true, data: appointment };
   }
 
@@ -157,6 +161,24 @@ export class AppointmentsService {
         ...(dto.dateTime && { dateTime: new Date(dto.dateTime) }),
       },
     });
+
+    const dateChanged =
+      Boolean(dto.dateTime) &&
+      new Date(dto.dateTime as string).getTime() !==
+        existing.data.dateTime.getTime();
+
+    if (dateChanged) {
+      await this.notifications.onAppointmentRescheduled(id);
+    } else if (dto.status === AppointmentStatus.CONFIRMED) {
+      await this.notifications.onAppointmentConfirmed(id);
+    } else if (
+      dto.status === AppointmentStatus.CANCELLED ||
+      dto.status === AppointmentStatus.COMPLETED ||
+      dto.status === AppointmentStatus.NO_SHOW
+    ) {
+      await this.notifications.onAppointmentCancelled(id);
+    }
+
     return { success: true, data: updated };
   }
 
@@ -179,6 +201,7 @@ export class AppointmentsService {
         cancellationReason: reason,
       },
     });
+    await this.notifications.onAppointmentCancelled(id);
     return { success: true, data: updated };
   }
 
@@ -226,6 +249,9 @@ export class AppointmentsService {
       where: { id },
       data: { status: AppointmentStatus.CANCELLED, cancellationReason: `Reprogramada → ${newAppointment.id}` },
     });
+
+    await this.notifications.onAppointmentCancelled(existing.id);
+    await this.notifications.onAppointmentRescheduled(newAppointment.id);
 
     return { success: true, data: newAppointment };
   }
@@ -358,6 +384,7 @@ export class AppointmentsService {
       where: { id, clinicId },
       data: { status: AppointmentStatus.CONFIRMED },
     });
+    await this.notifications.onAppointmentConfirmed(id);
     return { success: true, data: updated };
   }
 

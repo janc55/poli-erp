@@ -15,6 +15,7 @@ import { MedicalRecordsModule } from './modules/medical-records/medical-records.
 import { BillingModule } from './modules/billing/billing.module';
 import { UsersModule } from './modules/users/users.module';
 import { RolesModule } from './modules/roles/roles.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { QueueModule } from './modules/queue/queue.module';
@@ -84,6 +85,7 @@ import {
     AccountingModule,
     UsersModule,
     RolesModule,
+    NotificationsModule,
     InventoryModule,
     ReportsModule,
   ],

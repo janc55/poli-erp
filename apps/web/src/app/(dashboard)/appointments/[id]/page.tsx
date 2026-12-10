@@ -18,10 +18,13 @@ import {
   Building2,
   Activity,
   RefreshCw,
+  Mail,
+  MessageCircle,
 } from 'lucide-react';
 import { api } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { statusColor, statusLabel, formatDate, calculateAge } from '@/lib/format';
+import { buildAppointmentWhatsAppUrl } from '@/lib/whatsapp';
 
 interface Appointment {
   id: string;
@@ -37,13 +40,41 @@ interface Appointment {
   reason?: string;
   notes?: string;
   type?: string;
-  patient?: { id: string; firstName?: string; lastName?: string; fullName?: string; birthDate?: string; documentId?: string; phone?: string };
+  patient?: { id: string; firstName?: string; lastName?: string; fullName?: string; birthDate?: string; documentId?: string; dni?: string; phone?: string; email?: string };
   doctor?: { id: string; firstName?: string; lastName?: string; fullName?: string; specialty?: { name?: string } };
   specialty?: { id: string; name?: string };
   room?: { id: string; name?: string; number?: string };
   medicalRecordId?: string;
   invoiceId?: string;
 }
+
+interface NotificationItem {
+  id: string;
+  type: string;
+  status: string;
+  subject: string;
+  recipient: string;
+  scheduledAt: string;
+  sentAt?: string | null;
+  lastError?: string | null;
+}
+
+const NOTIFICATION_TYPE_LABELS: Record<string, string> = {
+  CONFIRMATION: 'Confirmación',
+  REMINDER: 'Recordatorio',
+  RESCHEDULED: 'Reprogramación',
+  CANCELLED: 'Cancelación',
+  MANUAL: 'Manual',
+};
+
+const NOTIFICATION_STATUS_LABELS: Record<string, string> = {
+  PENDING: 'Pendiente',
+  PROCESSING: 'Enviando',
+  SENT: 'Enviado',
+  FAILED: 'Fallido',
+  CANCELLED: 'Cancelado',
+  SKIPPED: 'Omitido',
+};
 
 function nameOf(p?: { firstName?: string; lastName?: string; fullName?: string }) {
   if (!p) return '—';
@@ -114,6 +145,22 @@ export default function AppointmentDetailPage({ params }: { params: Promise<{ id
 
   const [cancelOpen, setCancelOpen] = useState(false);
   const [reschedOpen, setReschedOpen] = useState(false);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [notifLoading, setNotifLoading] = useState(true);
+  const [notifError, setNotifError] = useState<string | null>(null);
+  const [resending, setResending] = useState(false);
+
+  async function loadNotifications() {
+    setNotifLoading(true);
+    try {
+      const res = await api.notifications.list({ appointmentId: id, limit: 10 });
+      setNotifications((res.data ?? []) as NotificationItem[]);
+    } catch (e) {
+      setNotifError(e instanceof Error ? e.message : 'No se pudieron cargar las notificaciones');
+    } finally {
+      setNotifLoading(false);
+    }
+  }
 
   async function load() {
     setLoading(true); setError(null);
@@ -121,6 +168,7 @@ export default function AppointmentDetailPage({ params }: { params: Promise<{ id
       const res = await api.appointments.get(id);
       const data = (res.data as Appointment | undefined) ?? null;
       setAppt(data);
+      await loadNotifications();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo cargar la cita');
     } finally {
@@ -128,6 +176,19 @@ export default function AppointmentDetailPage({ params }: { params: Promise<{ id
     }
   }
   useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [id]);
+
+  async function resendConfirmation() {
+    setResending(true);
+    setNotifError(null);
+    try {
+      await api.notifications.resendConfirmation(id);
+      await loadNotifications();
+    } catch (e) {
+      setNotifError(e instanceof Error ? e.message : 'No se pudo reenviar la confirmación');
+    } finally {
+      setResending(false);
+    }
+  }
 
   async function withAction(fn: () => Promise<unknown>) {
     setBusy(true);
@@ -170,6 +231,13 @@ export default function AppointmentDetailPage({ params }: { params: Promise<{ id
   const dateStr = appt.dateTime ?? appt.startTime;
   const dateLabel = dateStr ? formatDate(dateStr, true) : '—';
   const typeLabel = appt.type === 'TELEMEDICINE' ? 'Telemedicina' : appt.type === 'IN_PERSON' ? 'Presencial' : '—';
+  const whatsappUrl = buildAppointmentWhatsAppUrl({
+    phone: appt.patient?.phone,
+    patientName: nameOf(appt.patient),
+    doctorName: nameOf(appt.doctor),
+    specialty: appt.specialty?.name,
+    dateTime: dateStr,
+  });
 
   return (
     <div className="space-y-6">
@@ -207,9 +275,9 @@ export default function AppointmentDetailPage({ params }: { params: Promise<{ id
                 {appt.patient?.birthDate && (
                   <div className="text-xs text-slate-500">{calculateAge(appt.patient.birthDate)} años</div>
                 )}
-                {appt.patient?.documentId && (
-                  <div className="text-xs text-slate-500">Cédula: {appt.patient.documentId}</div>
-                )}
+                {appt.patient?.documentId || appt.patient?.dni ? (
+                  <div className="text-xs text-slate-500">Cédula: {appt.patient?.documentId ?? appt.patient?.dni}</div>
+                ) : null}
               </Field>
               <Field icon={Stethoscope} label="Doctor">
                 <div className="font-medium">{nameOf(appt.doctor)}</div>
@@ -302,6 +370,86 @@ export default function AppointmentDetailPage({ params }: { params: Promise<{ id
             <p>ID: <span className="font-mono text-slate-700">{appt.id}</span></p>
             {appt.patient?.phone && (
               <p className="mt-1">Tel: <span className="text-slate-700">{appt.patient.phone}</span></p>
+            )}
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-white p-6">
+            <h3 className="mb-1 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
+              <Mail className="h-4 w-4" /> Notificaciones por correo
+            </h3>
+            <p className="mb-3 truncate text-xs text-slate-500">
+              {appt.patient?.email ?? 'Paciente sin email registrado'}
+            </p>
+
+            {notifError ? (
+              <p className="mb-2 rounded-lg bg-red-50 px-2 py-1 text-xs text-red-700">{notifError}</p>
+            ) : null}
+
+            {notifLoading ? (
+              <p className="text-xs text-slate-500">Cargando...</p>
+            ) : notifications.length === 0 ? (
+              <p className="text-xs text-slate-500">Sin correos registrados.</p>
+            ) : (
+              <ul className="space-y-2">
+                {notifications.map((notification) => (
+                  <li key={notification.id} className="rounded-lg border border-slate-200 px-3 py-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-slate-700">
+                        {NOTIFICATION_TYPE_LABELS[notification.type] ?? notification.type}
+                      </span>
+                      <span className={cn(
+                        'rounded-full px-2 py-0.5 text-[11px] font-medium',
+                        notification.status === 'SENT' && 'bg-green-100 text-green-700',
+                        notification.status === 'FAILED' && 'bg-red-100 text-red-700',
+                        notification.status === 'PENDING' && 'bg-amber-100 text-amber-700',
+                        notification.status === 'PROCESSING' && 'bg-blue-100 text-blue-700',
+                        ['CANCELLED', 'SKIPPED'].includes(notification.status) && 'bg-slate-100 text-slate-600',
+                      )}>
+                        {NOTIFICATION_STATUS_LABELS[notification.status] ?? notification.status}
+                      </span>
+                    </div>
+                    <p className="mt-1 truncate text-[11px] text-slate-500">
+                      {notification.sentAt
+                        ? `Enviado ${formatDate(notification.sentAt, true)}`
+                        : `Programado ${formatDate(notification.scheduledAt, true)}`}
+                    </p>
+                    {notification.lastError ? (
+                      <p className="mt-1 line-clamp-2 text-[11px] text-red-600">{notification.lastError}</p>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <button
+              type="button"
+              onClick={resendConfirmation}
+              disabled={resending || !appt.patient?.email}
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              <RefreshCw className={cn('h-4 w-4', resending && 'animate-spin')} />
+              Reenviar confirmación
+            </button>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-white p-6">
+            <h3 className="mb-1 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
+              <MessageCircle className="h-4 w-4" /> WhatsApp
+            </h3>
+            <p className="mb-3 text-xs text-slate-500">
+              Abre WhatsApp con el mensaje de la cita ya redactado.
+            </p>
+            {whatsappUrl ? (
+              <a
+                href={whatsappUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#25D366] px-3 py-2 text-sm font-medium text-white hover:bg-[#1ebe5b]"
+              >
+                <MessageCircle className="h-4 w-4" /> Abrir WhatsApp
+              </a>
+            ) : (
+              <p className="text-xs text-slate-500">El paciente no tiene teléfono registrado.</p>
             )}
           </div>
         </aside>

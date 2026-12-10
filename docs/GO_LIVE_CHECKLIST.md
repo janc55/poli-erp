@@ -25,6 +25,12 @@ Completar en el VPS/Dokploy y adjuntar evidencia (captura, comando o fecha/hora)
 - [ ] `seed:prod` ejecutado **una vez** y segundo deploy sin duplicados.
 - [ ] Catálogos reales cargados: CIE-10 completo, especialidades, consultorios, servicios, aseguradoras, proveedores y productos.
 - [ ] `SEED_DEMO_DATA` definido (por defecto `false` en producción).
+- [ ] Dominio `policonsultorio.unior.edu.bo` verificado en Resend (SPF/DKIM).
+- [ ] `RESEND_API_KEY` y `RESEND_FROM_EMAIL` configurados; `NOTIFICATIONS_DRY_RUN=false`.
+- [ ] Correo de confirmación recibido al crear una cita.
+- [ ] Recordatorio de 1 hora programado y correo de reprogramación recibido.
+- [ ] Botón de WhatsApp abre `wa.me` con el mensaje y el teléfono correctos.
+- [ ] Log de notificaciones visible en `/notifications`.
 - [ ] `/api/health` → `200` con `database: "up"`.
 
 ## 3. Web

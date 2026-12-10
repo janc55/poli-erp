@@ -243,6 +243,8 @@ PATCH  /api/users/:id/activate    PATCH  /api/users/:id/deactivate
 POST   /api/users/:id/specialties POST   /api/users/:id/schedules
 GET    /api/roles                 GET    /api/permissions
 PUT    /api/roles/:role/permissions
+GET    /api/notifications         POST   /api/notifications/:id/retry
+POST   /api/notifications/appointments/:appointmentId/confirmation
 GET    /api/documents/patient/:patientId
 
 GET    /api/reports/dashboard     GET    /api/reports/financial?start=&end=

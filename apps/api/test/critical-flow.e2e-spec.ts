@@ -218,6 +218,14 @@ describe('Flujo crítico E2E', () => {
       .expect(201);
     created.appointmentId = appointment.body.data.id;
 
+    const notifications = await prisma.notificationMessage.findMany({
+      where: { appointmentId: created.appointmentId },
+      select: { type: true, recipient: true },
+    });
+    expect(notifications.some((item) => item.type === 'CONFIRMATION')).toBe(true);
+    expect(notifications.some((item) => item.type === 'REMINDER')).toBe(true);
+    expect(notifications[0]?.recipient).toContain('@test.local');
+
     const checkIn = await request(app.getHttpServer())
       .post(`/api/appointments/${created.appointmentId}/check-in`)
       .set('Authorization', `Bearer ${adminToken}`)

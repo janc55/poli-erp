@@ -18,10 +18,12 @@ import {
   SkipForward,
   ChevronLeft,
   ChevronRight,
+  MessageCircle,
 } from 'lucide-react';
 import { api } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { statusColor, statusLabel, calculateAge } from '@/lib/format';
+import { buildAppointmentWhatsAppUrl } from '@/lib/whatsapp';
 
 type Tab = 'hoy' | 'todas' | 'espera' | 'consultorios';
 
@@ -35,7 +37,7 @@ interface Appointment {
   reason?: string;
   notes?: string;
   type?: 'IN_PERSON' | 'TELEMEDICINE' | string;
-  patient?: { id: string; firstName?: string; lastName?: string; fullName?: string; birthDate?: string; documentId?: string };
+  patient?: { id: string; firstName?: string; lastName?: string; fullName?: string; birthDate?: string; documentId?: string; phone?: string };
   doctor?: { id: string; firstName?: string; lastName?: string; fullName?: string };
   specialty?: { id: string; name?: string };
   room?: { id: string; name?: string; number?: string };
@@ -1026,6 +1028,21 @@ function AppointmentTable({
                       <XCircle className="h-3.5 w-3.5" /> Cancelar
                     </button>
                   )}
+                  {(() => {
+                    const url = buildAppointmentWhatsAppUrl({
+                      phone: a.patient?.phone,
+                      patientName: patientName(a),
+                      doctorName: doctorName(a),
+                      specialty: a.specialty?.name,
+                      dateTime: a.dateTime,
+                    });
+                    return url ? (
+                      <a href={url} target="_blank" rel="noreferrer"
+                        className="flex items-center gap-1 rounded-lg border border-emerald-300 px-2 py-1 text-xs text-emerald-700 hover:bg-emerald-50">
+                        <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
+                      </a>
+                    ) : null;
+                  })()}
                 </div>
               </td>
             </tr>

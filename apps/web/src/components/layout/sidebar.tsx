@@ -20,6 +20,7 @@ import {
   Banknote,
   Calculator,
   ShieldCheck,
+  Mail,
   PanelLeftClose,
   PanelLeftOpen,
   X,
@@ -107,6 +108,12 @@ const sections: NavSection[] = [
         href: '/admin',
         label: 'Administración',
         icon: ShieldCheck,
+        roles: ['SUPER_ADMIN', 'ADMIN'],
+      },
+      {
+        href: '/notifications',
+        label: 'Notificaciones',
+        icon: Mail,
         roles: ['SUPER_ADMIN', 'ADMIN'],
       },
       {

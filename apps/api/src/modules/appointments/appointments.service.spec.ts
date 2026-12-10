@@ -3,6 +3,7 @@ import { AppointmentsService } from './appointments.service';
 import { PrismaService } from '../../shared/prisma/prisma.service';
 import { QueueGateway } from '../queue/queue.gateway';
 import { AuditService } from '../../shared/audit/audit.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import type { AuthUser } from '../../shared/decorators/current-user.decorator';
 
 const appointmentDate = '2026-12-09T10:00:00';
@@ -41,6 +42,13 @@ const mockAudit = {
   log: jest.fn().mockResolvedValue(undefined),
 };
 
+const mockNotifications = {
+  onAppointmentCreated: jest.fn().mockResolvedValue(undefined),
+  onAppointmentConfirmed: jest.fn().mockResolvedValue(undefined),
+  onAppointmentRescheduled: jest.fn().mockResolvedValue(undefined),
+  onAppointmentCancelled: jest.fn().mockResolvedValue(undefined),
+};
+
 const receptionUser: AuthUser = {
   id: 'user-1',
   email: 'reception@unior.test',
@@ -69,6 +77,7 @@ describe('AppointmentsService.checkSlotAvailability', () => {
       mockPrisma as unknown as PrismaService,
       mockGateway as unknown as QueueGateway,
       mockAudit as unknown as AuditService,
+      mockNotifications as unknown as NotificationsService,
     );
     jest.clearAllMocks();
 
@@ -166,6 +175,7 @@ describe('AppointmentsService.checkIn', () => {
       mockPrisma as unknown as PrismaService,
       mockGateway as unknown as QueueGateway,
       mockAudit as unknown as AuditService,
+      mockNotifications as unknown as NotificationsService,
     );
     jest.clearAllMocks();
 

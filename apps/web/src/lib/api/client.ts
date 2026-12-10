@@ -498,6 +498,20 @@ export const api = {
       }),
   },
 
+  // Notificaciones por email
+  notifications: {
+    list: (params?: Record<string, string | number>) =>
+      rawRequest<PaginatedResponse<unknown>>(
+        `/notifications${params ? '?' + new URLSearchParams(params as Record<string, string>).toString() : ''}`,
+      ),
+    retry: (id: string) =>
+      rawRequest(`/notifications/${id}/retry`, { method: 'POST' }),
+    resendConfirmation: (appointmentId: string) =>
+      rawRequest(`/notifications/appointments/${appointmentId}/confirmation`, {
+        method: 'POST',
+      }),
+  },
+
   // CIE-10
   cie10: {
     list: (params?: { search?: string; page?: number; limit?: number }) => {

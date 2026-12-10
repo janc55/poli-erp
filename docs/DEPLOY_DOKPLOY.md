@@ -68,6 +68,13 @@ STORAGE_DRIVER=local
 STORAGE_LOCAL_PATH=/app/uploads
 RATE_LIMIT_TTL=60
 RATE_LIMIT_MAX=100
+RESEND_API_KEY=<re_...>
+RESEND_FROM_EMAIL=citas@policonsultorio.unior.edu.bo
+RESEND_FROM_NAME=Policonsultorio UNIOR
+RESEND_REPLY_TO=
+NOTIFICATIONS_ENABLED=true
+NOTIFICATIONS_DRY_RUN=false
+NOTIFICATIONS_RETENTION_DAYS=90
 ```
 
 Para el primer seed (solo una vez):
@@ -191,6 +198,8 @@ DATABASE_URL='postgresql://.../poli_erp_restore' CONFIRM_RESTORE=yes \
 
 - Monitoreo: `GET /api/health` cada 60 s y `GET /login` cada 5 min.
 - Alertas: caída, 5xx repetidos, backup fallido, disco > 80 %, memoria > 90 %.
+- Notificaciones: revisar `/notifications` para correos fallidos. La cola se procesa cada 30 s y reintenta hasta 3 veces. Los logs se eliminan a los 90 días.
+- Resend: si los correos fallan, revisar la API key, el dominio verificado y los logs del contenedor API.
 - Smoke de producción:
 
 ```sh

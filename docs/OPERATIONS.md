@@ -40,7 +40,17 @@ pnpm --filter @poli-erp/database exec prisma migrate status
 psql "$DATABASE_URL" -c "SELECT COUNT(*) FROM clinics;"
 ```
 
-## 3. Despliegue y rollback
+## 3. Notificaciones por correo
+
+- La cola de correos vive en la tabla `notification_messages` y se procesa cada 30 segundos.
+- Confirmación: al crear la cita; recordatorio: 1 hora antes; reprogramación: al cambiar la fecha.
+- Revisar `/notifications` para ver pendientes, enviados y fallidos.
+- Reintentar fallidos desde la misma pantalla o desde el detalle de la cita.
+- Los logs se eliminan a los 90 días (`NOTIFICATIONS_RETENTION_DAYS`).
+- Si Resend falla, revisar `RESEND_API_KEY`, el dominio verificado y los logs del contenedor API.
+- Para detener temporalmente los envíos: `NOTIFICATIONS_ENABLED=false` o `NOTIFICATIONS_DRY_RUN=true`.
+
+## 4. Despliegue y rollback
 
 1. Merge a `main` con CI en verde.
 2. Dokploy → API/Web → Deploy (Dockerfile).
@@ -50,14 +60,14 @@ psql "$DATABASE_URL" -c "SELECT COUNT(*) FROM clinics;"
 
 Las migraciones son aditivas; el rollback normal no requiere restaurar la base.
 
-## 4. Monitoreo y alertas
+## 5. Monitoreo y alertas
 
 - Uptime checks: `GET /api/health` cada 60 s y `GET /login` cada 5 min.
 - Alertas: caída > 2 min, 5xx repetidos, backup fallido, disco > 80%, memoria > 90%.
 - Herramientas sugeridas: Uptime Kuma, Dokploy notifications, Grafana/Netdata si el VPS lo permite.
 - Logs: conservar al menos 14 días; no registrar tokens ni contraseñas.
 
-## 5. Incidentes
+## 6. Incidentes
 
 | Síntoma | Primera acción |
 | :--- | :--- |
@@ -68,13 +78,13 @@ Las migraciones son aditivas; el rollback normal no requiere restaurar la base.
 | Socket no conecta | Revisar TLS/WSS, CORS y que el proxy permita `Upgrade`. |
 | Login 429 | Esperar la ventana de 60 s o revisar `RATE_LIMIT_*`. |
 
-## 6. Rotación de secretos
+## 7. Rotación de secretos
 
 - Rotar `SUPER_ADMIN_PASSWORD` desde la UI o con el seed de producción.
 - Rotar JWT secret invalida todas las sesiones; hacerlo en ventana de mantenimiento.
 - Rotar claves S3 y actualizar variables en Dokploy.
 
-## 7. Consultas útiles
+## 8. Consultas útiles
 
 ```sh
 curl -i https://api.<dominio>/api/health

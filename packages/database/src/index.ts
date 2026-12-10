@@ -17,6 +17,8 @@ export {
   LabOrderStatus,
   MaritalStatus,
   NormalBalance,
+  NotificationStatus,
+  NotificationType,
   PaymentMethod,
   PermissionAction,
   PrescriptionStatus,
