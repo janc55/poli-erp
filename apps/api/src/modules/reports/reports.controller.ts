@@ -1,8 +1,9 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Role } from '@poli-erp/database';
 import { ReportsService } from './reports.service';
 import { CurrentUser, AuthUser } from '../../shared/decorators/current-user.decorator';
-import { RequirePermissions } from '../../shared/decorators/auth.decorators';
+import { RequirePermissions, Roles } from '../../shared/decorators/auth.decorators';
 
 @ApiTags('reports')
 @ApiBearerAuth()
@@ -13,10 +14,11 @@ export class ReportsController {
   @Get('dashboard')
   @RequirePermissions('reports:read')
   dashboard(@CurrentUser() user: AuthUser) {
-    return this.service.dashboard(user.clinicId);
+    return this.service.dashboard(user.clinicId, user);
   }
 
   @Get('appointments/by-date')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.ACCOUNTING)
   @RequirePermissions('reports:read')
   byDate(
     @CurrentUser() user: AuthUser,
@@ -33,6 +35,7 @@ export class ReportsController {
   }
 
   @Get('doctors/productivity')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.ACCOUNTING)
   @RequirePermissions('reports:read')
   doctorProductivity(
     @CurrentUser() user: AuthUser,
@@ -47,6 +50,7 @@ export class ReportsController {
   }
 
   @Get('financial')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.ACCOUNTING)
   @RequirePermissions('reports:read')
   financial(
     @CurrentUser() user: AuthUser,
@@ -67,6 +71,7 @@ export class ReportsController {
   }
 
   @Get('invoices')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.ACCOUNTING)
   @RequirePermissions('reports:read')
   invoices(
     @CurrentUser() user: AuthUser,
@@ -80,6 +85,7 @@ export class ReportsController {
   }
 
   @Get('export/patients')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.ACCOUNTING)
   @RequirePermissions('reports:export')
   exportPatients() {
     return {

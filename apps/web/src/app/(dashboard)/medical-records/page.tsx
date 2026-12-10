@@ -492,27 +492,66 @@ function NewRecordModal({
       setError('Selecciona un paciente');
       return;
     }
-    setSaving(true);
     setError('');
+
+    const bp1 = num(sistolica);
+    const bp2 = num(diastolica);
+    if ((bp1 === null) !== (bp2 === null)) {
+      setError('Completa la presión sistólica y diastólica.');
+      return;
+    }
+    if (bp1 !== null && (bp1 < 50 || bp1 > 300)) {
+      setError('La presión sistólica debe estar entre 50 y 300.');
+      return;
+    }
+    if (bp2 !== null && (bp2 < 20 || bp2 > 200)) {
+      setError('La presión diastólica debe estar entre 20 y 200.');
+      return;
+    }
+
+    const hr = num(frecuenciaCardiaca);
+    if (hr !== null && (hr < 20 || hr > 250)) {
+      setError('La frecuencia cardíaca debe estar entre 20 y 250.');
+      return;
+    }
+    const t = num(temperatura);
+    if (t !== null && (t < 30 || t > 45)) {
+      setError('La temperatura debe estar entre 30 y 45 °C.');
+      return;
+    }
+    const rr = num(frecuenciaRespiratoria);
+    if (rr !== null && (rr < 5 || rr > 80)) {
+      setError('La frecuencia respiratoria debe estar entre 5 y 80.');
+      return;
+    }
+    const o2 = num(saturacion);
+    if (o2 !== null && (o2 < 0 || o2 > 100)) {
+      setError('La saturación de oxígeno debe estar entre 0 y 100 %.');
+      return;
+    }
+    const w = num(peso);
+    if (w !== null && (w <= 0 || w > 500)) {
+      setError('El peso debe ser mayor que 0 y menor o igual a 500 kg.');
+      return;
+    }
+    const h = num(altura);
+    if (h !== null && (h <= 0 || h > 300)) {
+      setError('La talla debe ser mayor que 0 y menor o igual a 300 cm.');
+      return;
+    }
+
+    setSaving(true);
     try {
       const vitales: Record<string, number> = {};
-      const bp1 = num(sistolica);
-      const bp2 = num(diastolica);
-      if (bp1 !== null || bp2 !== null) {
-        vitales.bloodPressureSystolic = bp1 ?? 0;
-        vitales.bloodPressureDiastolic = bp2 ?? 0;
+      if (bp1 !== null && bp2 !== null) {
+        vitales.bloodPressureSystolic = bp1;
+        vitales.bloodPressureDiastolic = bp2;
       }
-      const hr = num(frecuenciaCardiaca);
       if (hr !== null) vitales.heartRate = hr;
-      const t = num(temperatura);
       if (t !== null) vitales.temperature = t;
-      const rr = num(frecuenciaRespiratoria);
       if (rr !== null) vitales.respiratoryRate = rr;
-      const o2 = num(saturacion);
       if (o2 !== null) vitales.oxygenSaturation = o2;
-      const w = num(peso);
       if (w !== null) vitales.weight = w;
-      const h = num(altura);
       if (h !== null) vitales.height = h;
 
       const payload: Record<string, unknown> = {

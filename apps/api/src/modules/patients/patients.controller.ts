@@ -10,11 +10,12 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Role } from '@poli-erp/database';
 import { PatientsService } from './patients.service';
 import { CreatePatientDto, UpdatePatientDto } from './dto/patient.dto';
 import { PaginationQueryDto } from '../../shared/dto/pagination.dto';
 import { CurrentUser, AuthUser } from '../../shared/decorators/current-user.decorator';
-import { RequirePermissions } from '../../shared/decorators/auth.decorators';
+import { RequirePermissions, Roles } from '../../shared/decorators/auth.decorators';
 
 @ApiTags('patients')
 @ApiBearerAuth()
@@ -25,22 +26,23 @@ export class PatientsController {
   @Get()
   @RequirePermissions('patients:read')
   findAll(@CurrentUser() user: AuthUser, @Query() query: PaginationQueryDto) {
-    return this.service.findAll(user.clinicId, query);
+    return this.service.findAll(user.clinicId, query, user);
   }
 
   @Get('search')
   @RequirePermissions('patients:read')
   search(@CurrentUser() user: AuthUser, @Query('q') q: string) {
-    return this.service.search(user.clinicId, q ?? '');
+    return this.service.search(user.clinicId, q ?? '', user);
   }
 
   @Get(':id')
   @RequirePermissions('patients:read')
   findOne(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.service.findOne(user.clinicId, id);
+    return this.service.findOne(user.clinicId, id, user);
   }
 
   @Post()
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.RECEPTION, Role.NURSE)
   @RequirePermissions('patients:write')
   create(@CurrentUser() user: AuthUser, @Body() dto: CreatePatientDto) {
     if (user.role === 'DOCTOR') {
@@ -50,6 +52,7 @@ export class PatientsController {
   }
 
   @Put(':id')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.RECEPTION, Role.NURSE)
   @RequirePermissions('patients:write')
   update(
     @CurrentUser() user: AuthUser,
@@ -60,6 +63,7 @@ export class PatientsController {
   }
 
   @Patch(':id/deactivate')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.RECEPTION, Role.NURSE)
   @RequirePermissions('patients:write')
   deactivate(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.service.deactivate(user.clinicId, user.id, id);
@@ -71,24 +75,25 @@ export class PatientsController {
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
   ) {
-    return this.service.medicalRecords(user.clinicId, id);
+    return this.service.medicalRecords(user.clinicId, id, user);
   }
 
   @Get(':id/appointments')
   @RequirePermissions('appointments:read')
   appointments(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.service.appointments(user.clinicId, id);
+    return this.service.appointments(user.clinicId, id, user);
   }
 
   @Get(':id/billing')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.RECEPTION, Role.ACCOUNTING)
   @RequirePermissions('billing:read')
   billing(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.service.billing(user.clinicId, id);
+    return this.service.billing(user.clinicId, id, user);
   }
 
   @Get(':id/timeline')
   @RequirePermissions('patients:read')
   timeline(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.service.timeline(user.clinicId, id);
+    return this.service.timeline(user.clinicId, id, user);
   }
 }

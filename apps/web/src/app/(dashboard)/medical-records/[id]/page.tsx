@@ -209,11 +209,10 @@ export default function MedicalRecordDetailPage() {
   async function handleSign() {
     if (!record) return;
     try {
-      await api.medicalRecords.update(record.id, {
-        signed: true,
-        signedAt: new Date().toISOString(),
-        signatureUrl: `mock://signatures/${record.id}`,
-      });
+      await api.medicalRecords.sign(
+        record.id,
+        `mock://signatures/${record.id}`,
+      );
       await loadRecord();
     } catch (e) {
       console.error(e);

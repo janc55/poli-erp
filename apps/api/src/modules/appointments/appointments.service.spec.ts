@@ -10,6 +10,9 @@ const appointmentDate = '2026-12-09T10:00:00';
 const dayOfWeek = new Date(appointmentDate).getDay();
 
 const mockPrisma = {
+  clinic: {
+    findFirst: jest.fn().mockResolvedValue({ timezone: 'America/La_Paz' }),
+  },
   appointment: {
     findMany: jest.fn().mockResolvedValue([]),
     findFirst: jest.fn(),

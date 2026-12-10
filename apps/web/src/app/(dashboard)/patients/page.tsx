@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { api } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { calculateAge } from '@/lib/format';
+import { PATIENT_WRITE_ROLES, hasAnyRole } from '@/lib/roles';
 import { useAuth } from '@/hooks/useAuth';
 
 interface Patient {
@@ -62,6 +63,7 @@ function isActive(p: Patient) {
 
 export default function PatientsPage() {
   const { user } = useAuth();
+  const canManagePatients = hasAnyRole(user?.role, PATIENT_WRITE_ROLES);
   const [patients, setPatients] = useState<Patient[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -112,7 +114,7 @@ export default function PatientsPage() {
             Gestión de pacientes registrados
           </p>
         </div>
-        {user?.role !== 'DOCTOR' && (
+        {canManagePatients && (
           <button
             type="button"
             onClick={() => setModalOpen(true)}
@@ -141,7 +143,7 @@ export default function PatientsPage() {
       )}
 
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-        <table className="min-w-[640px] divide-y divide-slate-200 text-sm">
+        <table className="w-full min-w-[640px] divide-y divide-slate-200 text-sm">
           <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
             <tr>
               <th className="px-4 py-3">CI</th>
@@ -149,19 +151,19 @@ export default function PatientsPage() {
               <th className="px-4 py-3">Teléfono</th>
               <th className="px-4 py-3">Género</th>
               <th className="px-4 py-3">Edad</th>
-              <th className="px-4 py-3 text-right">Acciones</th>
+              {canManagePatients ? <th className="px-4 py-3 text-right">Acciones</th> : null}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-slate-700">
             {loading ? (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
+                <td colSpan={canManagePatients ? 6 : 5} className="px-4 py-8 text-center text-slate-400">
                   Cargando pacientes...
                 </td>
               </tr>
             ) : patients.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
+                <td colSpan={canManagePatients ? 6 : 5} className="px-4 py-8 text-center text-slate-400">
                   No se encontraron pacientes.
                 </td>
               </tr>
@@ -186,21 +188,23 @@ export default function PatientsPage() {
                       </span>
                     </td>
                     <td className="px-4 py-3">{age !== null ? `${age} años` : '—'}</td>
-                    <td className="px-4 py-3 text-right">
-                      {isActive(p) ? (
-                        <button
-                          type="button"
-                          onClick={() => deactivate(p)}
-                          className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700"
-                        >
-                          Desactivar
-                        </button>
-                      ) : (
-                        <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-600">
-                          Inactivo
-                        </span>
-                      )}
-                    </td>
+                    {canManagePatients ? (
+                      <td className="px-4 py-3 text-right">
+                        {isActive(p) ? (
+                          <button
+                            type="button"
+                            onClick={() => deactivate(p)}
+                            className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700"
+                          >
+                            Desactivar
+                          </button>
+                        ) : (
+                          <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-600">
+                            Inactivo
+                          </span>
+                        )}
+                      </td>
+                    ) : null}
                   </tr>
                 );
               })

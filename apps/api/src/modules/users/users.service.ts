@@ -60,6 +60,10 @@ export class UsersService {
           lastLogin: true,
           profile: true,
           doctorSpecialties: { include: { specialty: true } },
+          doctorSchedules: {
+            where: { isActive: true },
+            orderBy: { dayOfWeek: 'asc' },
+          },
         },
         orderBy: { lastName: 'asc' },
       }),

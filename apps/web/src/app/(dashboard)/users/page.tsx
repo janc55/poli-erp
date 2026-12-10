@@ -17,6 +17,13 @@ interface SpecialtyRef {
   code?: string;
 }
 
+interface ScheduleRow {
+  dayOfWeek: number;
+  startTime: string;
+  endTime: string;
+  slotMinutes: number;
+}
+
 interface User {
   id: string;
   email: string;
@@ -29,6 +36,13 @@ interface User {
   lastLogin: string | null;
   profile?: { title?: string | null; licenseNumber?: string | null } | null;
   doctorSpecialties?: Array<{ specialty?: SpecialtyRef | null }>;
+  doctorSchedules?: Array<{
+    id: string;
+    dayOfWeek: number;
+    startTime: string;
+    endTime: string;
+    slotMinutes: number;
+  }>;
 }
 
 interface UserForm {
@@ -42,6 +56,7 @@ interface UserForm {
   title: string;
   licenseNumber: string;
   specialtyIds: string[];
+  schedules: ScheduleRow[];
 }
 
 const ROLE_LABELS: Record<string, string> = {
@@ -81,7 +96,22 @@ function emptyForm(): UserForm {
     title: '',
     licenseNumber: '',
     specialtyIds: [],
+    schedules: [],
   };
+}
+
+const DAY_LABELS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+
+function scheduleSummary(schedules?: User['doctorSchedules']) {
+  if (!schedules?.length) return null;
+  return schedules
+    .slice()
+    .sort((a, b) => a.dayOfWeek - b.dayOfWeek)
+    .map(
+      (s) =>
+        `${DAY_LABELS[s.dayOfWeek]?.slice(0, 3) ?? s.dayOfWeek} ${s.startTime}-${s.endTime}`,
+    )
+    .join(' · ');
 }
 
 export default function UsersPage() {
@@ -154,6 +184,13 @@ export default function UsersPage() {
         target.doctorSpecialties
           ?.map((entry) => entry.specialty?.id)
           .filter((id): id is string => Boolean(id)) ?? [],
+      schedules:
+        target.doctorSchedules?.map((schedule) => ({
+          dayOfWeek: schedule.dayOfWeek,
+          startTime: schedule.startTime,
+          endTime: schedule.endTime,
+          slotMinutes: schedule.slotMinutes,
+        })) ?? [],
     });
     setError('');
     setOpen(true);
@@ -170,6 +207,21 @@ export default function UsersPage() {
       return;
     }
 
+    if (form.role === Role.DOCTOR) {
+      for (const schedule of form.schedules) {
+        if (!schedule.startTime || !schedule.endTime) {
+          setError('Completa la hora de inicio y fin de cada horario.');
+          setSaving(false);
+          return;
+        }
+        if (schedule.startTime >= schedule.endTime) {
+          setError('La hora de inicio debe ser menor que la hora de fin.');
+          setSaving(false);
+          return;
+        }
+      }
+    }
+
     try {
       const payload: Record<string, unknown> = {
         email: form.email.trim(),
@@ -184,11 +236,28 @@ export default function UsersPage() {
       };
       if (form.password) payload.password = form.password;
 
+      let userId = editing?.id;
       if (editing) {
         await api.users.update(editing.id, payload);
       } else {
-        await api.users.create(payload);
+        const created = (await api.users.create(payload)) as {
+          data?: { id?: string };
+        };
+        userId = created.data?.id;
       }
+
+      if (form.role === Role.DOCTOR && userId) {
+        await api.users.setSchedules(
+          userId,
+          form.schedules.map((schedule) => ({
+            dayOfWeek: schedule.dayOfWeek,
+            startTime: schedule.startTime,
+            endTime: schedule.endTime,
+            slotMinutes: schedule.slotMinutes,
+          })),
+        );
+      }
+
       setOpen(false);
       setEditing(null);
       setForm(emptyForm());
@@ -315,6 +384,13 @@ export default function UsersPage() {
                       ) : (
                         <span className="text-slate-400">—</span>
                       )}
+                      {u.role === 'DOCTOR' ? (
+                        <div className="mt-1 text-[11px] text-slate-500">
+                          {scheduleSummary(u.doctorSchedules) ?? (
+                            <span className="text-amber-600">Sin horario</span>
+                          )}
+                        </div>
+                      ) : null}
                     </td>
                     <td className="px-4 py-3">
                       {u.isActive ? (
@@ -447,7 +523,25 @@ export default function UsersPage() {
               <Select
                 value={form.role}
                 disabled={editing?.id === currentUser?.id}
-                onChange={(e) => setForm({ ...form, role: e.target.value as Role })}
+                onChange={(e) => {
+                  const role = e.target.value as Role;
+                  setForm({
+                    ...form,
+                    role,
+                    ...(role === Role.DOCTOR && form.schedules.length === 0
+                      ? {
+                          schedules: [
+                            {
+                              dayOfWeek: 1,
+                              startTime: '08:00',
+                              endTime: '12:00',
+                              slotMinutes: 30,
+                            },
+                          ],
+                        }
+                      : {}),
+                  });
+                }}
               >
                 {availableRoles.map((role) => (
                   <option key={role} value={role}>
@@ -510,6 +604,127 @@ export default function UsersPage() {
                         ) : null}
                       </span>
                     </label>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : null}
+
+          {form.role === Role.DOCTOR ? (
+            <div className="rounded-lg border border-slate-200 p-3">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-medium text-slate-700">
+                  Horarios de atención
+                </span>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() =>
+                    setForm({
+                      ...form,
+                      schedules: [
+                        ...form.schedules,
+                        {
+                          dayOfWeek: 1,
+                          startTime: '08:00',
+                          endTime: '12:00',
+                          slotMinutes: 30,
+                        },
+                      ],
+                    })
+                  }
+                >
+                  + Agregar horario
+                </Button>
+              </div>
+              {form.schedules.length === 0 ? (
+                <Alert tone="info">
+                  Sin horario: las citas de este médico no se podrán agendar.
+                </Alert>
+              ) : (
+                <div className="space-y-2">
+                  {form.schedules.map((schedule, index) => (
+                    <div
+                      key={`${index}-${schedule.dayOfWeek}`}
+                      className="grid gap-2 sm:grid-cols-[1.1fr_0.8fr_0.8fr_0.7fr_auto] sm:items-end"
+                    >
+                      <label className="block">
+                        <span className="mb-1 block text-xs font-medium text-slate-500">Día</span>
+                        <Select
+                          value={schedule.dayOfWeek}
+                          onChange={(event) => {
+                            const next = [...form.schedules];
+                            next[index] = {
+                              ...next[index],
+                              dayOfWeek: Number(event.target.value),
+                            };
+                            setForm({ ...form, schedules: next });
+                          }}
+                        >
+                          {DAY_LABELS.map((label, day) => (
+                            <option key={label} value={day}>
+                              {label}
+                            </option>
+                          ))}
+                        </Select>
+                      </label>
+                      <label className="block">
+                        <span className="mb-1 block text-xs font-medium text-slate-500">Inicio</span>
+                        <Input
+                          type="time"
+                          value={schedule.startTime}
+                          onChange={(event) => {
+                            const next = [...form.schedules];
+                            next[index] = { ...next[index], startTime: event.target.value };
+                            setForm({ ...form, schedules: next });
+                          }}
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="mb-1 block text-xs font-medium text-slate-500">Fin</span>
+                        <Input
+                          type="time"
+                          value={schedule.endTime}
+                          onChange={(event) => {
+                            const next = [...form.schedules];
+                            next[index] = { ...next[index], endTime: event.target.value };
+                            setForm({ ...form, schedules: next });
+                          }}
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="mb-1 block text-xs font-medium text-slate-500">Slot</span>
+                        <Select
+                          value={schedule.slotMinutes}
+                          onChange={(event) => {
+                            const next = [...form.schedules];
+                            next[index] = {
+                              ...next[index],
+                              slotMinutes: Number(event.target.value),
+                            };
+                            setForm({ ...form, schedules: next });
+                          }}
+                        >
+                          {[15, 20, 30, 45, 60].map((minutes) => (
+                            <option key={minutes} value={minutes}>
+                              {minutes} min
+                            </option>
+                          ))}
+                        </Select>
+                      </label>
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        onClick={() =>
+                          setForm({
+                            ...form,
+                            schedules: form.schedules.filter((_, i) => i !== index),
+                          })
+                        }
+                      >
+                        Quitar
+                      </Button>
+                    </div>
                   ))}
                 </div>
               )}

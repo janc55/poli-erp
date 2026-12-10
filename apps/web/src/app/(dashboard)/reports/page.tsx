@@ -4,6 +4,8 @@ import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { formatCurrency } from '@/lib/format';
+import { useAuth } from '@/hooks/useAuth';
+import { FINANCIAL_ROLES, hasAnyRole } from '@/lib/roles';
 
 type Tab = 'operativo' | 'financiero' | 'clinico';
 type GroupBy = 'day' | 'week' | 'month';
@@ -73,31 +75,45 @@ function monthStartInput() {
 }
 
 export default function ReportsPage() {
+  const { user } = useAuth();
+  const canSeeFinancial = hasAnyRole(user?.role, FINANCIAL_ROLES);
   const [tab, setTab] = useState<Tab>('operativo');
+
+  useEffect(() => {
+    if (!canSeeFinancial && tab !== 'clinico') {
+      setTab('clinico');
+    }
+  }, [canSeeFinancial, tab]);
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Reportes</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Indicadores operativos, financieros y clínicos
+          {canSeeFinancial
+            ? 'Indicadores operativos, financieros y clínicos'
+            : 'Indicadores clínicos de tus pacientes'}
         </p>
       </div>
 
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-0">
-        <TabButton active={tab === 'operativo'} onClick={() => setTab('operativo')}>
-          Operativo
-        </TabButton>
-        <TabButton active={tab === 'financiero'} onClick={() => setTab('financiero')}>
-          Financiero
-        </TabButton>
+        {canSeeFinancial ? (
+          <>
+            <TabButton active={tab === 'operativo'} onClick={() => setTab('operativo')}>
+              Operativo
+            </TabButton>
+            <TabButton active={tab === 'financiero'} onClick={() => setTab('financiero')}>
+              Financiero
+            </TabButton>
+          </>
+        ) : null}
         <TabButton active={tab === 'clinico'} onClick={() => setTab('clinico')}>
           Clínico
         </TabButton>
       </div>
 
-      {tab === 'operativo' && <OperativoTab />}
-      {tab === 'financiero' && <FinancieroTab />}
+      {canSeeFinancial && tab === 'operativo' && <OperativoTab />}
+      {canSeeFinancial && tab === 'financiero' && <FinancieroTab />}
       {tab === 'clinico' && <ClinicoTab />}
     </div>
   );
@@ -222,7 +238,7 @@ function OperativoTab() {
           Productividad por médico
         </h2>
         <div className="overflow-x-auto">
-          <table className="min-w-[640px] divide-y divide-slate-200 text-sm">
+          <table className="w-full min-w-[640px] divide-y divide-slate-200 text-sm">
             <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
               <tr>
                 <th className="px-4 py-3">Médico</th>
@@ -436,7 +452,7 @@ function FinancieroTab() {
       <div className="rounded-xl border border-slate-200 bg-white p-6">
         <h2 className="mb-4 text-lg font-semibold text-slate-900">Por método de pago</h2>
         <div className="overflow-x-auto">
-          <table className="min-w-[640px] divide-y divide-slate-200 text-sm">
+          <table className="w-full min-w-[640px] divide-y divide-slate-200 text-sm">
             <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
               <tr>
                 <th className="px-4 py-3">Método</th>
@@ -583,7 +599,7 @@ function ClinicoTab() {
           Diagnósticos más frecuentes
         </h2>
         <div className="overflow-x-auto">
-          <table className="min-w-[640px] divide-y divide-slate-200 text-sm">
+          <table className="w-full min-w-[640px] divide-y divide-slate-200 text-sm">
             <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
               <tr>
                 <th className="px-4 py-3">Código</th>

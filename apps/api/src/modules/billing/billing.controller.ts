@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Role } from '@poli-erp/database';
 import { BillingService } from './billing.service';
 import {
   CancelBillingDto,
@@ -19,11 +20,12 @@ import {
 } from './dto/billing.dto';
 import { PaginationQueryDto } from '../../shared/dto/pagination.dto';
 import { CurrentUser, AuthUser } from '../../shared/decorators/current-user.decorator';
-import { RequirePermissions } from '../../shared/decorators/auth.decorators';
+import { RequirePermissions, Roles } from '../../shared/decorators/auth.decorators';
 
 @ApiTags('billing')
 @ApiBearerAuth()
 @Controller('billing')
+@Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.RECEPTION, Role.ACCOUNTING)
 export class BillingController {
   constructor(
     private service: BillingService,

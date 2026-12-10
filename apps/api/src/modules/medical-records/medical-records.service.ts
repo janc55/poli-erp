@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { AppointmentStatus, QueueStatus } from '@poli-erp/database';
 import { PrismaService } from '../../shared/prisma/prisma.service';
 import { AuditService } from '../../shared/audit/audit.service';
@@ -7,6 +7,7 @@ import {
   UpdateMedicalRecordDto,
 } from './dto/medical-record.dto';
 import { PaginationQueryDto } from '../../shared/dto/pagination.dto';
+import type { AuthUser } from '../../shared/decorators/current-user.decorator';
 
 @Injectable()
 export class MedicalRecordsService {
@@ -15,7 +16,7 @@ export class MedicalRecordsService {
     private audit: AuditService,
   ) {}
 
-  async findAll(clinicId: string, query: PaginationQueryDto) {
+  async findAll(clinicId: string, query: PaginationQueryDto, user?: AuthUser) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
     const skip = (page - 1) * limit;
@@ -23,6 +24,9 @@ export class MedicalRecordsService {
     const where = {
       clinicId,
       isActive: true,
+      ...(user?.role === 'DOCTOR' && {
+        patient: { appointments: { some: { doctorId: user.id } } },
+      }),
       ...(query.search && {
         OR: [
           { patient: { firstName: { contains: query.search, mode: 'insensitive' as const } } },
@@ -55,12 +59,13 @@ export class MedicalRecordsService {
     };
   }
 
-  async findByPatient(clinicId: string, patientId: string) {
+  async findByPatient(clinicId: string, patientId: string, user?: AuthUser) {
     const patient = await this.prisma.patient.findFirst({
       where: { id: patientId, clinicId },
       select: { id: true },
     });
     if (!patient) throw new NotFoundException('Paciente no encontrado');
+    await this.assertDoctorPatientAccess(clinicId, patientId, user);
 
     const data = await this.prisma.medicalRecord.findMany({
       where: { patientId, clinicId, isActive: true },
@@ -73,7 +78,7 @@ export class MedicalRecordsService {
     return { success: true, data };
   }
 
-  async findOne(clinicId: string, id: string) {
+  async findOne(clinicId: string, id: string, user?: AuthUser) {
     const record = await this.prisma.medicalRecord.findFirst({
       where: { id, clinicId },
       include: {
@@ -85,11 +90,27 @@ export class MedicalRecordsService {
       },
     });
     if (!record) throw new NotFoundException('Historia clínica no encontrada');
+    await this.assertDoctorPatientAccess(clinicId, record.patientId, user);
     return { success: true, data: record };
   }
 
-  async versions(clinicId: string, id: string) {
-    await this.findOne(clinicId, id);
+  private async assertDoctorPatientAccess(
+    clinicId: string,
+    patientId: string,
+    user?: AuthUser,
+  ) {
+    if (user?.role !== 'DOCTOR') return;
+    const appointment = await this.prisma.appointment.findFirst({
+      where: { clinicId, patientId, doctorId: user.id },
+      select: { id: true },
+    });
+    if (!appointment) {
+      throw new ForbiddenException('No tienes acceso a este paciente');
+    }
+  }
+
+  async versions(clinicId: string, id: string, user?: AuthUser) {
+    await this.findOne(clinicId, id, user);
     const data = await this.prisma.medicalRecordVersion.findMany({
       where: { medicalRecordId: id },
       include: {
@@ -100,7 +121,13 @@ export class MedicalRecordsService {
     return { success: true, data };
   }
 
-  async create(clinicId: string, doctorId: string, dto: CreateMedicalRecordDto) {
+  async create(
+    clinicId: string,
+    doctorId: string,
+    dto: CreateMedicalRecordDto,
+    user?: AuthUser,
+  ) {
+    await this.assertDoctorPatientAccess(clinicId, dto.patientId, user);
     const patient = await this.prisma.patient.findFirst({
       where: { id: dto.patientId, clinicId },
     });
@@ -112,7 +139,13 @@ export class MedicalRecordsService {
         where: { appointmentId: dto.appointmentId, clinicId },
       });
       if (existingRecord) {
-        return this.update(clinicId, doctorId, existingRecord.id, dto as UpdateMedicalRecordDto);
+        return this.update(
+          clinicId,
+          doctorId,
+          existingRecord.id,
+          dto as UpdateMedicalRecordDto,
+          user,
+        );
       }
     }
 
@@ -171,8 +204,14 @@ export class MedicalRecordsService {
     return { success: true, data: record };
   }
 
-  async update(clinicId: string, userId: string, id: string, dto: UpdateMedicalRecordDto) {
-    const existing = await this.findOne(clinicId, id);
+  async update(
+    clinicId: string,
+    userId: string,
+    id: string,
+    dto: UpdateMedicalRecordDto,
+    user?: AuthUser,
+  ) {
+    const existing = await this.findOne(clinicId, id, user);
 
     // Snapshot versión anterior
     const lastVersion = await this.prisma.medicalRecordVersion.findFirst({
@@ -187,7 +226,7 @@ export class MedicalRecordsService {
         version: nextVersion,
         snapshot: existing.data as object,
         changedById: userId,
-        changeReason: 'Actualización',
+        changeReason: dto.changeReason?.trim() || 'Actualización',
       },
     });
 
@@ -236,8 +275,14 @@ export class MedicalRecordsService {
     return { success: true, data: updated, version: nextVersion };
   }
 
-  async sign(clinicId: string, userId: string, id: string, signatureUrl: string) {
-    const existing = await this.findOne(clinicId, id);
+  async sign(
+    clinicId: string,
+    userId: string,
+    id: string,
+    signatureUrl: string,
+    user?: AuthUser,
+  ) {
+    const existing = await this.findOne(clinicId, id, user);
     if (existing.data.signedAt) {
       return { success: false, message: 'Ya firmada', data: existing.data };
     }
@@ -256,8 +301,13 @@ export class MedicalRecordsService {
     return { success: true, data: updated };
   }
 
-  async deactivate(clinicId: string, userId: string, id: string) {
-    const existing = await this.findOne(clinicId, id);
+  async deactivate(
+    clinicId: string,
+    userId: string,
+    id: string,
+    user?: AuthUser,
+  ) {
+    const existing = await this.findOne(clinicId, id, user);
     const updated = await this.prisma.medicalRecord.update({
       where: { id },
       data: { isActive: false, deletedAt: new Date() },

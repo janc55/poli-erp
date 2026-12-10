@@ -8,6 +8,7 @@
   Res,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Role } from '@poli-erp/database';
 import type { Response } from 'express';
 import { ReceiptsService } from './receipts.service';
 import {
@@ -18,11 +19,12 @@ import {
 import { PdfService } from '../../shared/pdf/pdf.service';
 import { sendPdf } from '../../shared/pdf/send-pdf';
 import { CurrentUser, AuthUser } from '../../shared/decorators/current-user.decorator';
-import { RequirePermissions } from '../../shared/decorators/auth.decorators';
+import { RequirePermissions, Roles } from '../../shared/decorators/auth.decorators';
 
 @ApiTags('receipts')
 @ApiBearerAuth()
 @Controller('receipts')
+@Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.RECEPTION, Role.ACCOUNTING)
 export class ReceiptsController {
   constructor(
     private service: ReceiptsService,

@@ -8,6 +8,7 @@ import { PrismaService } from '../../shared/prisma/prisma.service';
 import { AuditService } from '../../shared/audit/audit.service';
 import { CreatePatientDto, UpdatePatientDto } from './dto/patient.dto';
 import { PaginationQueryDto } from '../../shared/dto/pagination.dto';
+import type { AuthUser } from '../../shared/decorators/current-user.decorator';
 
 const SORTABLE_FIELDS = ['lastName', 'firstName', 'dni', 'createdAt'] as const;
 type SortableField = (typeof SORTABLE_FIELDS)[number];
@@ -25,7 +26,7 @@ export class PatientsService {
     private audit: AuditService,
   ) {}
 
-  async findAll(clinicId: string, query: PaginationQueryDto) {
+  async findAll(clinicId: string, query: PaginationQueryDto, user?: AuthUser) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
     const skip = (page - 1) * limit;
@@ -33,6 +34,9 @@ export class PatientsService {
     const where = {
       clinicId,
       isActive: true,
+      ...(user?.role === 'DOCTOR' && {
+        appointments: { some: { doctorId: user.id } },
+      }),
       ...(query.search && {
         OR: [
           { dni: { contains: query.search, mode: 'insensitive' as const } },
@@ -61,12 +65,15 @@ export class PatientsService {
     };
   }
 
-  async search(clinicId: string, q: string) {
+  async search(clinicId: string, q: string, user?: AuthUser) {
     if (!q?.trim()) return { success: true, data: [] };
     const data = await this.prisma.patient.findMany({
       where: {
         clinicId,
         isActive: true,
+        ...(user?.role === 'DOCTOR' && {
+          appointments: { some: { doctorId: user.id } },
+        }),
         OR: [
           { dni: { contains: q, mode: 'insensitive' } },
           { firstName: { contains: q, mode: 'insensitive' } },
@@ -80,9 +87,15 @@ export class PatientsService {
     return { success: true, data };
   }
 
-  async findOne(clinicId: string, id: string) {
+  async findOne(clinicId: string, id: string, user?: AuthUser) {
     const patient = await this.prisma.patient.findFirst({
-      where: { id, clinicId },
+      where: {
+        id,
+        clinicId,
+        ...(user?.role === 'DOCTOR' && {
+          appointments: { some: { doctorId: user.id } },
+        }),
+      },
       include: {
         notificationPreferences: true,
         patientInsurances: { include: { insuranceProvider: true } },
@@ -158,8 +171,8 @@ export class PatientsService {
     return { success: true, message: 'Paciente desactivado' };
   }
 
-  async medicalRecords(clinicId: string, patientId: string) {
-    await this.findOne(clinicId, patientId);
+  async medicalRecords(clinicId: string, patientId: string, user?: AuthUser) {
+    await this.findOne(clinicId, patientId, user);
     const data = await this.prisma.medicalRecord.findMany({
       where: { patientId, isActive: true },
       include: {
@@ -171,10 +184,14 @@ export class PatientsService {
     return { success: true, data };
   }
 
-  async appointments(clinicId: string, patientId: string) {
-    await this.findOne(clinicId, patientId);
+  async appointments(clinicId: string, patientId: string, user?: AuthUser) {
+    await this.findOne(clinicId, patientId, user);
     const data = await this.prisma.appointment.findMany({
-      where: { patientId, clinicId },
+      where: {
+        patientId,
+        clinicId,
+        ...(user?.role === 'DOCTOR' && { doctorId: user.id }),
+      },
       include: {
         doctor: { select: { firstName: true, lastName: true } },
         specialty: true,
@@ -184,8 +201,8 @@ export class PatientsService {
     return { success: true, data };
   }
 
-  async billing(clinicId: string, patientId: string) {
-    await this.findOne(clinicId, patientId);
+  async billing(clinicId: string, patientId: string, user?: AuthUser) {
+    await this.findOne(clinicId, patientId, user);
     const data = await this.prisma.billing.findMany({
       where: { patientId, clinicId },
       include: { items: true, payments: true },
@@ -194,12 +211,19 @@ export class PatientsService {
     return { success: true, data };
   }
 
-  async timeline(clinicId: string, patientId: string) {
-    await this.findOne(clinicId, patientId);
+  async timeline(clinicId: string, patientId: string, user?: AuthUser) {
+    await this.findOne(clinicId, patientId, user);
+    const includeBilling = ['SUPER_ADMIN', 'ADMIN', 'RECEPTION', 'ACCOUNTING'].includes(
+      user?.role ?? '',
+    );
 
     const [appointments, records, billings] = await Promise.all([
       this.prisma.appointment.findMany({
-        where: { patientId, clinicId },
+        where: {
+          patientId,
+          clinicId,
+          ...(user?.role === 'DOCTOR' && { doctorId: user.id }),
+        },
         select: {
           id: true,
           dateTime: true,
@@ -221,18 +245,20 @@ export class PatientsService {
         orderBy: { visitDate: 'desc' },
         take: 50,
       }),
-      this.prisma.billing.findMany({
-        where: { patientId, clinicId },
-        select: {
-          id: true,
-          invoiceNumber: true,
-          total: true,
-          status: true,
-          createdAt: true,
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 50,
-      }),
+      includeBilling
+        ? this.prisma.billing.findMany({
+            where: { patientId, clinicId },
+            select: {
+              id: true,
+              invoiceNumber: true,
+              total: true,
+              status: true,
+              createdAt: true,
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 50,
+          })
+        : Promise.resolve([]),
     ]);
 
     return {

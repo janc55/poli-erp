@@ -2,15 +2,19 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api/client';
+import { useAuth } from '@/hooks/useAuth';
+import { hasAnyRole, FINANCIAL_ROLES } from '@/lib/roles';
 
 interface DashboardStats {
   patientsToday: number;
   appointmentsToday: number;
   waitingQueue: number;
-  pendingBilling: number;
+  pendingBilling: number | null;
 }
 
 export default function DashboardPage() {
+  const { user } = useAuth();
+  const canSeeFinancial = hasAnyRole(user?.role, FINANCIAL_ROLES);
   const [stats, setStats] = useState<DashboardStats | null>(null);
 
   useEffect(() => {
@@ -21,7 +25,15 @@ export default function DashboardPage() {
     { label: 'Atendidos hoy', value: stats?.patientsToday ?? '—', color: 'bg-primary-50 text-primary-700' },
     { label: 'Citas hoy', value: stats?.appointmentsToday ?? '—', color: 'bg-green-50 text-green-700' },
     { label: 'En cola OPD', value: stats?.waitingQueue ?? '—', color: 'bg-amber-50 text-amber-700' },
-    { label: 'Facturas pendientes', value: stats?.pendingBilling ?? '—', color: 'bg-red-50 text-red-700' },
+    ...(!canSeeFinancial
+      ? [
+          {
+            label: 'Facturas pendientes',
+            value: stats?.pendingBilling ?? '—',
+            color: 'bg-red-50 text-red-700',
+          },
+        ]
+      : []),
   ];
 
   return (

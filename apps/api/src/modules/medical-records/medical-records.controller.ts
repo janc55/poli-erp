@@ -35,7 +35,7 @@ export class MedicalRecordsController {
   @Get()
   @RequirePermissions('medical-records:read')
   findAll(@CurrentUser() user: AuthUser, @Query() query: PaginationQueryDto) {
-    return this.service.findAll(user.clinicId, query);
+    return this.service.findAll(user.clinicId, query, user);
   }
 
   @Get('patient/:patientId')
@@ -44,19 +44,19 @@ export class MedicalRecordsController {
     @CurrentUser() user: AuthUser,
     @Param('patientId') patientId: string,
   ) {
-    return this.service.findByPatient(user.clinicId, patientId);
+    return this.service.findByPatient(user.clinicId, patientId, user);
   }
 
   @Get(':id')
   @RequirePermissions('medical-records:read')
   findOne(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.service.findOne(user.clinicId, id);
+    return this.service.findOne(user.clinicId, id, user);
   }
 
   @Get(':id/versions')
   @RequirePermissions('medical-records:read')
   versions(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.service.versions(user.clinicId, id);
+    return this.service.versions(user.clinicId, id, user);
   }
 
   @Get(':id/pdf')
@@ -66,6 +66,7 @@ export class MedicalRecordsController {
     @Param('id') id: string,
     @Res() res: Response,
   ): Promise<void> {
+    await this.service.findOne(user.clinicId, id, user);
     const buffer = await this.pdf.medicalRecordPdf(user.clinicId, id);
     sendPdf(res, buffer, `informe-${id}.pdf`);
   }
@@ -73,7 +74,7 @@ export class MedicalRecordsController {
   @Post()
   @RequirePermissions('medical-records:write')
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateMedicalRecordDto) {
-    return this.service.create(user.clinicId, user.id, dto);
+    return this.service.create(user.clinicId, user.id, dto, user);
   }
 
   @Put(':id')
@@ -83,7 +84,7 @@ export class MedicalRecordsController {
     @Param('id') id: string,
     @Body() dto: UpdateMedicalRecordDto,
   ) {
-    return this.service.update(user.clinicId, user.id, id, dto);
+    return this.service.update(user.clinicId, user.id, id, dto, user);
   }
 
   @Patch(':id/sign')
@@ -93,12 +94,12 @@ export class MedicalRecordsController {
     @Param('id') id: string,
     @Body() dto: SignMedicalRecordDto,
   ) {
-    return this.service.sign(user.clinicId, user.id, id, dto.signatureUrl);
+    return this.service.sign(user.clinicId, user.id, id, dto.signatureUrl, user);
   }
 
   @Patch(':id/deactivate')
   @RequirePermissions('medical-records:write')
   deactivate(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.service.deactivate(user.clinicId, user.id, id);
+    return this.service.deactivate(user.clinicId, user.id, id, user);
   }
 }

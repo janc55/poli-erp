@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -21,6 +22,12 @@ import {
 } from './dto/appointment.dto';
 import { PaginationQueryDto } from '../../shared/dto/pagination.dto';
 import type { AuthUser } from '../../shared/decorators/current-user.decorator';
+import {
+  calendarDateRange,
+  dayBoundsForDateKey,
+  normalizedDateKey,
+  zonedDayBounds,
+} from '../../shared/time/clinic-time';
 
 @Injectable()
 export class AppointmentsService {
@@ -72,7 +79,7 @@ export class AppointmentsService {
     };
   }
 
-  async findOne(clinicId: string, id: string) {
+  async findOne(clinicId: string, id: string, user?: AuthUser) {
     const appointment = await this.prisma.appointment.findFirst({
       where: { id, clinicId },
       include: {
@@ -85,6 +92,9 @@ export class AppointmentsService {
       },
     });
     if (!appointment) throw new NotFoundException('Cita no encontrada');
+    if (user?.role === 'DOCTOR' && appointment.doctorId !== user.id) {
+      throw new ForbiddenException('No tienes acceso a esta cita');
+    }
     return { success: true, data: appointment };
   }
 
@@ -139,7 +149,7 @@ export class AppointmentsService {
     dto: UpdateAppointmentDto,
     user?: AuthUser,
   ) {
-    const existing = await this.findOne(clinicId, id);
+    const existing = await this.findOne(clinicId, id, user);
     if (existing.data.status === AppointmentStatus.CANCELLED) {
       throw new BadRequestException('No se puede modificar una cita cancelada');
     }
@@ -392,10 +402,10 @@ export class AppointmentsService {
     if (!doctorId || !date) {
       throw new BadRequestException('doctorId y date son requeridos');
     }
-    const dayStart = new Date(date);
-    dayStart.setHours(0, 0, 0, 0);
-    const dayEnd = new Date(dayStart);
-    dayEnd.setDate(dayEnd.getDate() + 1);
+    const timeZone = await this.getClinicTimezone(clinicId);
+    const dateKey = normalizedDateKey(date, timeZone);
+    const dayBounds = dayBoundsForDateKey(dateKey, timeZone);
+    const holidayRange = calendarDateRange(dateKey);
 
     const [schedules, booked, holidays] = await Promise.all([
       this.prisma.doctorSchedule.findMany({
@@ -405,27 +415,27 @@ export class AppointmentsService {
         where: {
           doctorId,
           clinicId,
-          dateTime: { gte: dayStart, lt: dayEnd },
+          dateTime: { gte: dayBounds.start, lt: dayBounds.end },
           status: { not: AppointmentStatus.CANCELLED },
         },
         select: { id: true, dateTime: true, duration: true },
       }),
       this.prisma.holiday.findMany({
         where: {
-          date: { gte: dayStart, lt: dayEnd },
+          date: { gte: holidayRange.start, lt: holidayRange.end },
           OR: [{ clinicId: null }, { clinicId }],
         },
       }),
     ]);
 
-    const dayOfWeek = dayStart.getDay();
+    const dayOfWeek = dayBounds.dayOfWeek;
     const daySchedules = schedules.filter((s) => s.dayOfWeek === dayOfWeek);
     const isHoliday = holidays.length > 0;
 
     return {
       success: true,
       data: {
-        date,
+        date: dateKey,
         isHoliday,
         doctorId,
         schedules: daySchedules,
@@ -499,7 +509,10 @@ export class AppointmentsService {
     return { success: true, data, summary };
   }
 
-  async byDoctor(clinicId: string, doctorId: string) {
+  async byDoctor(clinicId: string, doctorId: string, user?: AuthUser) {
+    if (user?.role === 'DOCTOR' && doctorId !== user.id) {
+      throw new ForbiddenException('No tienes acceso a las citas de otro médico');
+    }
     const data = await this.prisma.appointment.findMany({
       where: { doctorId, clinicId },
       include: {
@@ -514,6 +527,14 @@ export class AppointmentsService {
 
   private canOverbook(user?: AuthUser): boolean {
     return user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
+  }
+
+  private async getClinicTimezone(clinicId: string) {
+    const clinic = await this.prisma.clinic.findFirst({
+      where: { id: clinicId },
+      select: { timezone: true },
+    });
+    return clinic?.timezone || 'America/La_Paz';
   }
 
   private async checkSlotAvailability(
@@ -531,10 +552,11 @@ export class AppointmentsService {
     }
 
     const end = new Date(start.getTime() + duration * 60_000);
-    const dayStart = new Date(start);
-    dayStart.setHours(0, 0, 0, 0);
-    const dayEnd = new Date(dayStart);
-    dayEnd.setDate(dayEnd.getDate() + 1);
+    const timeZone = await this.getClinicTimezone(clinicId);
+    const zoned = zonedDayBounds(start, timeZone);
+    const dayStart = zoned.start;
+    const dayEnd = zoned.end;
+    const holidayRange = calendarDateRange(zoned.dateKey);
 
     // Horario y feriados: un ADMIN/SUPER_ADMIN puede forzar un sobrecupo,
     // pero el consultorio sigue protegido contra doble ocupación.
@@ -545,7 +567,7 @@ export class AppointmentsService {
         }),
         this.prisma.holiday.findMany({
           where: {
-            date: { gte: dayStart, lt: dayEnd },
+            date: { gte: holidayRange.start, lt: holidayRange.end },
             OR: [{ clinicId: null }, { clinicId }],
           },
           select: { id: true },
@@ -558,10 +580,8 @@ export class AppointmentsService {
         );
       }
 
-      const dayOfWeek = start.getDay();
-      const time = `${String(start.getHours()).padStart(2, '0')}:${String(
-        start.getMinutes(),
-      ).padStart(2, '0')}`;
+      const dayOfWeek = zoned.dayOfWeek;
+      const time = zoned.time;
       const withinSchedule = schedules.some(
         (schedule) =>
           schedule.dayOfWeek === dayOfWeek &&

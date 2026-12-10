@@ -8,6 +8,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Role } from '@poli-erp/database';
 import { AppointmentsService } from './appointments.service';
 import {
   CancelAppointmentDto,
@@ -17,7 +18,7 @@ import {
 } from './dto/appointment.dto';
 import { PaginationQueryDto } from '../../shared/dto/pagination.dto';
 import { CurrentUser, AuthUser } from '../../shared/decorators/current-user.decorator';
-import { RequirePermissions } from '../../shared/decorators/auth.decorators';
+import { RequirePermissions, Roles } from '../../shared/decorators/auth.decorators';
 
 @ApiTags('appointments')
 @ApiBearerAuth()
@@ -56,22 +57,24 @@ export class AppointmentsController {
   @Get('doctor/:doctorId')
   @RequirePermissions('appointments:read')
   byDoctor(@CurrentUser() user: AuthUser, @Param('doctorId') doctorId: string) {
-    return this.service.byDoctor(user.clinicId, doctorId);
+    return this.service.byDoctor(user.clinicId, doctorId, user);
   }
 
   @Get(':id')
   @RequirePermissions('appointments:read')
   findOne(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.service.findOne(user.clinicId, id);
+    return this.service.findOne(user.clinicId, id, user);
   }
 
   @Post()
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.RECEPTION, Role.NURSE)
   @RequirePermissions('appointments:write')
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateAppointmentDto) {
     return this.service.create(user.clinicId, user.id, dto, user);
   }
 
   @Put(':id')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.RECEPTION, Role.NURSE)
   @RequirePermissions('appointments:write')
   update(
     @CurrentUser() user: AuthUser,
@@ -82,6 +85,7 @@ export class AppointmentsController {
   }
 
   @Post(':id/cancel')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.RECEPTION, Role.NURSE)
   @RequirePermissions('appointments:write')
   cancel(
     @CurrentUser() user: AuthUser,
@@ -92,6 +96,7 @@ export class AppointmentsController {
   }
 
   @Post(':id/reschedule')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.RECEPTION, Role.NURSE)
   @RequirePermissions('appointments:write')
   reschedule(
     @CurrentUser() user: AuthUser,
@@ -102,12 +107,14 @@ export class AppointmentsController {
   }
 
   @Post(':id/check-in')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.RECEPTION, Role.NURSE)
   @RequirePermissions('appointments:write')
   checkIn(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.service.checkIn(user.clinicId, id, user.id);
   }
 
   @Post(':id/confirm')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.RECEPTION, Role.NURSE)
   @RequirePermissions('appointments:write')
   confirm(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.service.confirm(user.clinicId, id);

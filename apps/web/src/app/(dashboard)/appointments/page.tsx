@@ -24,6 +24,7 @@ import { api } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { statusColor, statusLabel, calculateAge } from '@/lib/format';
 import { buildAppointmentWhatsAppUrl } from '@/lib/whatsapp';
+import { APPOINTMENT_WRITE_ROLES, hasAnyRole } from '@/lib/roles';
 
 type Tab = 'hoy' | 'todas' | 'espera' | 'consultorios';
 
@@ -465,6 +466,7 @@ function NotesPrompt({ open, onClose, onConfirm, title }: {
 export default function AppointmentsPage() {
   const router = useRouter();
   const { user } = useAuth();
+  const canManageAppointments = hasAnyRole(user?.role, APPOINTMENT_WRITE_ROLES);
   const [tab, setTab] = useState<Tab>('hoy');
 
   const [todayData, setTodayData] = useState<Appointment[]>([]);
@@ -680,12 +682,14 @@ export default function AppointmentsPage() {
           >
             <RefreshCw className="h-4 w-4" /> Actualizar
           </button>
-          <button
-            onClick={() => setNewOpen(true)}
-            className="flex items-center justify-center gap-2 bg-primary-600 text-white hover:bg-primary-700 rounded-lg px-3 py-2 text-sm"
-          >
-            <Plus className="h-4 w-4" /> Nueva cita
-          </button>
+          {canManageAppointments ? (
+            <button
+              onClick={() => setNewOpen(true)}
+              className="flex items-center justify-center gap-2 bg-primary-600 text-white hover:bg-primary-700 rounded-lg px-3 py-2 text-sm"
+            >
+              <Plus className="h-4 w-4" /> Nueva cita
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -843,20 +847,26 @@ export default function AppointmentsPage() {
                         ) : '—'}
                       </td>
                       <td className="px-5 py-3">
-                        <div className="flex justify-end gap-1">
-                          <button onClick={() => actQueueCall(a)} disabled={loading[a.id]}
-                            className="flex items-center gap-1 rounded-lg bg-primary-600 text-white hover:bg-primary-700 px-2.5 py-1.5 text-xs disabled:opacity-50">
-                            <Phone className="h-3.5 w-3.5" /> Llamar
-                          </button>
-                          <button onClick={() => setNotesTarget({ kind: 'complete', item: a })} disabled={loading[a.id]}
-                            className="flex items-center gap-1 rounded-lg border border-green-300 px-2.5 py-1.5 text-xs text-green-700 hover:bg-green-50 disabled:opacity-50">
-                            <Check className="h-3.5 w-3.5" /> Completar
-                          </button>
-                          <button onClick={() => setNotesTarget({ kind: 'noShow', item: a })} disabled={loading[a.id]}
-                            className="flex items-center gap-1 rounded-lg border border-red-300 px-2.5 py-1.5 text-xs text-red-700 hover:bg-red-50 disabled:opacity-50">
-                            <SkipForward className="h-3.5 w-3.5" /> No show
-                          </button>
-                        </div>
+                        {canManageAppointments ? (
+                          <div className="flex justify-end gap-1">
+                            <button onClick={() => actQueueCall(a)} disabled={loading[a.id]}
+                              className="flex items-center gap-1 rounded-lg bg-primary-600 text-white hover:bg-primary-700 px-2.5 py-1.5 text-xs disabled:opacity-50">
+                              <Phone className="h-3.5 w-3.5" /> Llamar
+                            </button>
+                            <button onClick={() => setNotesTarget({ kind: 'complete', item: a })} disabled={loading[a.id]}
+                              className="flex items-center gap-1 rounded-lg border border-green-300 px-2.5 py-1.5 text-xs text-green-700 hover:bg-green-50 disabled:opacity-50">
+                              <Check className="h-3.5 w-3.5" /> Completar
+                            </button>
+                            <button onClick={() => setNotesTarget({ kind: 'noShow', item: a })} disabled={loading[a.id]}
+                              className="flex items-center gap-1 rounded-lg border border-red-300 px-2.5 py-1.5 text-xs text-red-700 hover:bg-red-50 disabled:opacity-50">
+                              <SkipForward className="h-3.5 w-3.5" /> No show
+                            </button>
+                          </div>
+                        ) : (
+                          <Link href={`/appointments/${a.id}`} className="text-xs text-primary-600 hover:underline">
+                            Ver detalle
+                          </Link>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -997,53 +1007,62 @@ function AppointmentTable({
               <td className="px-5 py-3 text-slate-700">{roomName(a)}</td>
               <td className="px-5 py-3"><StatusBadge status={a.status} /></td>
               <td className="px-5 py-3">
-                <div className="flex flex-wrap justify-end gap-1">
-                  {a.status === 'SCHEDULED' && (
-                    <button onClick={() => onConfirm(a)} disabled={busy[a.id]}
-                      className="flex items-center gap-1 rounded-lg border border-primary-300 px-2 py-1 text-xs text-primary-700 hover:bg-primary-50 disabled:opacity-50">
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Confirmar
-                    </button>
-                  )}
-                  {(a.status === 'CONFIRMED' || a.status === 'SCHEDULED') && (
-                    <button onClick={() => onCheckIn(a)} disabled={busy[a.id]}
-                      className="flex items-center gap-1 rounded-lg border border-amber-300 px-2 py-1 text-xs text-amber-700 hover:bg-amber-50 disabled:opacity-50">
-                      <UserCheck className="h-3.5 w-3.5" /> Check-in
-                    </button>
-                  )}
-                  {['CHECKED_IN', 'CALLED', 'IN_PROGRESS'].includes(a.status ?? '') && (userRole === 'DOCTOR' || !userRole) && (
-                    <button onClick={() => onStart(a)} disabled={busy[a.id]}
-                      className="flex items-center gap-1 rounded-lg bg-purple-600 text-white hover:bg-purple-700 px-2 py-1 text-xs disabled:opacity-50">
-                      <Play className="h-3.5 w-3.5" /> {a.status === 'IN_PROGRESS' ? 'Continuar consulta' : 'Iniciar consulta'}
-                    </button>
-                  )}
-                  {['SCHEDULED', 'CONFIRMED'].includes(a.status ?? '') && (
-                    <button onClick={() => onReschedule(a)} disabled={busy[a.id]}
-                      className="flex items-center gap-1 rounded-lg border border-slate-300 px-2 py-1 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50">
-                      <CalendarClock className="h-3.5 w-3.5" /> Reagendar
-                    </button>
-                  )}
-                  {!['CANCELLED', 'NO_SHOW', 'COMPLETED', 'IN_PROGRESS'].includes(a.status ?? '') && (
-                    <button onClick={() => onCancel(a)} disabled={busy[a.id]}
-                      className="flex items-center gap-1 rounded-lg border border-red-300 px-2 py-1 text-xs text-red-700 hover:bg-red-50 disabled:opacity-50">
-                      <XCircle className="h-3.5 w-3.5" /> Cancelar
-                    </button>
-                  )}
-                  {(() => {
-                    const url = buildAppointmentWhatsAppUrl({
-                      phone: a.patient?.phone,
-                      patientName: patientName(a),
-                      doctorName: doctorName(a),
-                      specialty: a.specialty?.name,
-                      dateTime: a.dateTime,
-                    });
-                    return url ? (
-                      <a href={url} target="_blank" rel="noreferrer"
-                        className="flex items-center gap-1 rounded-lg border border-emerald-300 px-2 py-1 text-xs text-emerald-700 hover:bg-emerald-50">
-                        <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
-                      </a>
-                    ) : null;
-                  })()}
-                </div>
+                {hasAnyRole(userRole, APPOINTMENT_WRITE_ROLES) ? (
+                  <div className="flex flex-wrap justify-end gap-1">
+                    {a.status === 'SCHEDULED' && (
+                      <button onClick={() => onConfirm(a)} disabled={busy[a.id]}
+                        className="flex items-center gap-1 rounded-lg border border-primary-300 px-2 py-1 text-xs text-primary-700 hover:bg-primary-50 disabled:opacity-50">
+                        <CheckCircle2 className="h-3.5 w-3.5" /> Confirmar
+                      </button>
+                    )}
+                    {(a.status === 'CONFIRMED' || a.status === 'SCHEDULED') && (
+                      <button onClick={() => onCheckIn(a)} disabled={busy[a.id]}
+                        className="flex items-center gap-1 rounded-lg border border-amber-300 px-2 py-1 text-xs text-amber-700 hover:bg-amber-50 disabled:opacity-50">
+                        <UserCheck className="h-3.5 w-3.5" /> Check-in
+                      </button>
+                    )}
+                    {['CHECKED_IN', 'CALLED', 'IN_PROGRESS'].includes(a.status ?? '') && (
+                      <button onClick={() => onStart(a)} disabled={busy[a.id]}
+                        className="flex items-center gap-1 rounded-lg bg-purple-600 text-white hover:bg-purple-700 px-2 py-1 text-xs disabled:opacity-50">
+                        <Play className="h-3.5 w-3.5" /> {a.status === 'IN_PROGRESS' ? 'Continuar consulta' : 'Iniciar consulta'}
+                      </button>
+                    )}
+                    {['SCHEDULED', 'CONFIRMED'].includes(a.status ?? '') && (
+                      <button onClick={() => onReschedule(a)} disabled={busy[a.id]}
+                        className="flex items-center gap-1 rounded-lg border border-slate-300 px-2 py-1 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+                        <CalendarClock className="h-3.5 w-3.5" /> Reagendar
+                      </button>
+                    )}
+                    {!['CANCELLED', 'NO_SHOW', 'COMPLETED', 'IN_PROGRESS'].includes(a.status ?? '') && (
+                      <button onClick={() => onCancel(a)} disabled={busy[a.id]}
+                        className="flex items-center gap-1 rounded-lg border border-red-300 px-2 py-1 text-xs text-red-700 hover:bg-red-50 disabled:opacity-50">
+                        <XCircle className="h-3.5 w-3.5" /> Cancelar
+                      </button>
+                    )}
+                    {(() => {
+                      const url = buildAppointmentWhatsAppUrl({
+                        phone: a.patient?.phone,
+                        patientName: patientName(a),
+                        doctorName: doctorName(a),
+                        specialty: a.specialty?.name,
+                        dateTime: a.dateTime,
+                      });
+                      return url ? (
+                        <a href={url} target="_blank" rel="noreferrer"
+                          className="flex items-center gap-1 rounded-lg border border-emerald-300 px-2 py-1 text-xs text-emerald-700 hover:bg-emerald-50">
+                          <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
+                        </a>
+                      ) : null;
+                    })()}
+                  </div>
+                ) : (
+                  <Link
+                    href={`/appointments/${a.id}`}
+                    className="inline-flex items-center justify-end rounded-lg border border-slate-300 px-2 py-1 text-xs text-slate-700 hover:bg-slate-50"
+                  >
+                    Ver detalle
+                  </Link>
+                )}
               </td>
             </tr>
           ))}

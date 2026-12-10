@@ -8,6 +8,7 @@
   Res,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Role } from '@poli-erp/database';
 import type { Response } from 'express';
 import { ServiceOrdersService } from './service-orders.service';
 import {
@@ -19,11 +20,23 @@ import {
 import { PdfService } from '../../shared/pdf/pdf.service';
 import { sendPdf } from '../../shared/pdf/send-pdf';
 import { CurrentUser, AuthUser } from '../../shared/decorators/current-user.decorator';
-import { RequirePermissions } from '../../shared/decorators/auth.decorators';
+import {
+  RequirePermissions,
+  Roles,
+} from '../../shared/decorators/auth.decorators';
 
 @ApiTags('service-orders')
 @ApiBearerAuth()
 @Controller('service-orders')
+@Roles(
+  Role.SUPER_ADMIN,
+  Role.ADMIN,
+  Role.DOCTOR,
+  Role.NURSE,
+  Role.RECEPTION,
+  Role.LAB,
+  Role.PHARMACY,
+)
 export class ServiceOrdersController {
   constructor(
     private service: ServiceOrdersService,

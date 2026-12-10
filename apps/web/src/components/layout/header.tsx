@@ -168,7 +168,7 @@ export function Header({
 
         <div className="ml-auto flex items-center gap-2">
           <ThemeToggle />
-          <div ref={menuRef} className="relative">
+          <div ref={menuRef} className="relative z-40">
             <button
               type="button"
               onClick={() => setOpen((v) => !v)}
@@ -194,7 +194,7 @@ export function Header({
             </button>
 
             {open && (
-              <div className="absolute right-0 mt-2 w-56 rounded-lg border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-[#26272B]">
+              <div className="absolute right-0 z-50 mt-2 w-56 rounded-lg border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-[#26272B]">
                 <div className="border-b border-slate-100 px-4 py-3 dark:border-slate-700">
                   <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                     {fullName}

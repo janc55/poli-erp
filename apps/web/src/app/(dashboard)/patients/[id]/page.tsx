@@ -22,6 +22,8 @@ import {
   Eye,
 } from 'lucide-react';
 import { api, uploadFile, fetchFileBlob, downloadFile } from '@/lib/api/client';
+import { useAuth } from '@/hooks/useAuth';
+import { BILLING_VIEW_ROLES, hasAnyRole } from '@/lib/roles';
 import { cn } from '@/lib/utils';
 import {
   calculateAge,
@@ -123,6 +125,10 @@ export default function PatientDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const patientId = params?.id;
+  const { user } = useAuth();
+  const tabs = hasAnyRole(user?.role, BILLING_VIEW_ROLES)
+    ? TABS
+    : TABS.filter((item) => item.id !== 'billing');
 
   const [tab, setTab] = useState<Tab>('info');
   const [patient, setPatient] = useState<Patient | null>(null);
@@ -305,7 +311,7 @@ export default function PatientDetailPage() {
 
         <div className="border-b border-slate-200 px-4">
           <nav className="-mb-px flex flex-wrap gap-1" aria-label="Tabs">
-            {TABS.map(({ id, label, icon: Icon }) => (
+            {tabs.map(({ id, label, icon: Icon }) => (
               <button
                 key={id}
                 type="button"

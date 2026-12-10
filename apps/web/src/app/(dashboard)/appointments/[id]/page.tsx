@@ -25,6 +25,8 @@ import { api } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { statusColor, statusLabel, formatDate, calculateAge } from '@/lib/format';
 import { buildAppointmentWhatsAppUrl } from '@/lib/whatsapp';
+import { useAuth } from '@/hooks/useAuth';
+import { APPOINTMENT_WRITE_ROLES, hasAnyRole } from '@/lib/roles';
 
 interface Appointment {
   id: string;
@@ -138,6 +140,11 @@ function Prompt({ open, onClose, title, withDateTime, onConfirm }: {
 export default function AppointmentDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const router = useRouter();
+  const { user: currentUser } = useAuth();
+  const canManageAppointment = hasAnyRole(
+    currentUser?.role,
+    APPOINTMENT_WRITE_ROLES,
+  );
   const [appt, setAppt] = useState<Appointment | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -343,6 +350,11 @@ export default function AppointmentDetailPage({ params }: { params: Promise<{ id
         <aside className="space-y-3">
           <div className="rounded-xl border border-slate-200 bg-white p-6">
             <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">Acciones</h3>
+            {!canManageAppointment ? (
+              <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500">
+                Solo lectura. La gestión de la cita la realiza recepción o administración.
+              </p>
+            ) : (
             <div className="space-y-2">
               {status === 'SCHEDULED' && (
                 <ActionBtn onClick={actConfirm} disabled={busy} icon={CheckCircle2} variant="primary" label="Confirmar cita" />
@@ -365,6 +377,7 @@ export default function AppointmentDetailPage({ params }: { params: Promise<{ id
                 </div>
               )}
             </div>
+            )}
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
             <p>ID: <span className="font-mono text-slate-700">{appt.id}</span></p>

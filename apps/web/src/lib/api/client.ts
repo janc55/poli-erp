@@ -269,6 +269,11 @@ export const api = {
         method: 'PUT',
         body: JSON.stringify(data),
       }),
+    sign: (id: string, signatureUrl: string) =>
+      rawRequest<ApiResponse<MedicalRecordSummary>>(`/medical-records/${id}/sign`, {
+        method: 'PATCH',
+        body: JSON.stringify({ signatureUrl }),
+      }),
   },
 
   // Billing
@@ -453,6 +458,19 @@ export const api = {
       rawRequest(`/users/${id}/deactivate`, { method: 'PATCH' }),
     activate: (id: string) =>
       rawRequest(`/users/${id}/activate`, { method: 'PATCH' }),
+    setSchedules: (
+      id: string,
+      schedules: Array<{
+        dayOfWeek: number;
+        startTime: string;
+        endTime: string;
+        slotMinutes?: number;
+      }>,
+    ) =>
+      rawRequest(`/users/${id}/schedules`, {
+        method: 'POST',
+        body: JSON.stringify({ schedules }),
+      }),
   },
 
   // Specialties
