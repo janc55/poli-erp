@@ -16,6 +16,9 @@ interface NotificationRow {
   scheduledAt: string;
   sentAt?: string | null;
   lastError?: string | null;
+  provider?: string | null;
+  attempts?: number;
+  maxAttempts?: number;
   patient?: { id: string; firstName?: string; lastName?: string } | null;
   appointment?: { id: string; dateTime?: string; status?: string } | null;
 }
@@ -110,6 +113,17 @@ export default function NotificationsPage() {
 
       {error ? <Alert tone="error">{error}</Alert> : null}
 
+      {rows.some((row) => row.provider === 'dry-run') ? (
+        <Alert tone="info">
+          Hay envíos simulados (dry-run): no llegaron al correo. Configura{' '}
+          <code className="rounded bg-white/60 px-1">RESEND_API_KEY</code> y{' '}
+          <code className="rounded bg-white/60 px-1">
+            NOTIFICATIONS_DRY_RUN=false
+          </code>
+          , y reinicia el API para enviar correos reales.
+        </Alert>
+      ) : null}
+
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
         <table className="w-full min-w-[860px] text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wider text-slate-500">
@@ -141,6 +155,11 @@ export default function NotificationsPage() {
                 <tr key={row.id} className="hover:bg-slate-50">
                   <td className="px-4 py-3 text-slate-600">
                     {formatDate(row.sentAt ?? row.scheduledAt, true)}
+                    {row.status === 'PENDING' && (row.attempts ?? 0) > 0 ? (
+                      <p className="mt-1 text-[11px] text-amber-600">
+                        Reintento programado
+                      </p>
+                    ) : null}
                   </td>
                   <td className="px-4 py-3 font-medium text-slate-900">
                     {row.patient
@@ -159,14 +178,22 @@ export default function NotificationsPage() {
                   <td className="px-4 py-3">
                     <span className={cn(
                       'rounded-full px-2 py-1 text-xs font-medium',
-                      row.status === 'SENT' && 'bg-green-100 text-green-700',
+                      row.status === 'SENT' && row.provider !== 'dry-run' && 'bg-green-100 text-green-700',
+                      row.status === 'SENT' && row.provider === 'dry-run' && 'bg-blue-100 text-blue-700',
                       row.status === 'FAILED' && 'bg-red-100 text-red-700',
                       row.status === 'PENDING' && 'bg-amber-100 text-amber-700',
                       row.status === 'PROCESSING' && 'bg-blue-100 text-blue-700',
                       ['CANCELLED', 'SKIPPED'].includes(row.status) && 'bg-slate-100 text-slate-600',
                     )}>
-                      {STATUS_LABELS[row.status] ?? row.status}
+                      {row.status === 'SENT' && row.provider === 'dry-run'
+                        ? 'Simulado'
+                        : STATUS_LABELS[row.status] ?? row.status}
                     </span>
+                    {row.status === 'SENT' && row.provider === 'dry-run' ? (
+                      <p className="mt-1 max-w-[220px] text-[11px] text-blue-600">
+                        Dry-run: no se envió realmente.
+                      </p>
+                    ) : null}
                     {row.lastError ? (
                       <p className="mt-1 max-w-[220px] truncate text-[11px] text-red-600">
                         {row.lastError}
