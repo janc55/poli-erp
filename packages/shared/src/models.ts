@@ -217,6 +217,7 @@ export interface ServiceCatalogItemSummary {
   id: string;
   clinicId: string;
   code: string;
+  area: 'LABORATORY' | 'IMAGING' | 'CONSULTATION' | 'PROCEDURE' | 'OTHER';
   name: string;
   description?: string | null;
   price: string;

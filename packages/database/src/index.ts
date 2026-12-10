@@ -27,6 +27,7 @@ export {
   ReceiptStatus,
   ReceivablePayableStatus,
   Role,
+  ServiceArea,
   ServiceOrderSource,
   ServiceOrderStatus,
   VoucherCategory,

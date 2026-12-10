@@ -7,9 +7,17 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 
+type ServiceArea =
+  | 'LABORATORY'
+  | 'IMAGING'
+  | 'CONSULTATION'
+  | 'PROCEDURE'
+  | 'OTHER';
+
 interface ServiceItem {
   id: string;
   code: string;
+  area: ServiceArea;
   name: string;
   description?: string | null;
   price: string | number;
@@ -17,18 +25,48 @@ interface ServiceItem {
 }
 
 interface FormState {
-  code: string;
+  area: ServiceArea;
   name: string;
   description: string;
   price: string;
 }
 
-const EMPTY_FORM: FormState = { code: '', name: '', description: '', price: '' };
+const AREA_OPTIONS: Array<{
+  value: ServiceArea;
+  label: string;
+  prefix: string;
+}> = [
+  { value: 'LABORATORY', label: 'Laboratorio', prefix: 'LAB' },
+  { value: 'IMAGING', label: 'Imagenología', prefix: 'IMG' },
+  { value: 'CONSULTATION', label: 'Consulta', prefix: 'CON' },
+  { value: 'PROCEDURE', label: 'Procedimientos', prefix: 'PRO' },
+  { value: 'OTHER', label: 'Otros servicios', prefix: 'OTR' },
+];
+
+const AREA_LABELS: Record<ServiceArea, string> = Object.fromEntries(
+  AREA_OPTIONS.map((option) => [option.value, option.label]),
+) as Record<ServiceArea, string>;
+
+const AREA_STYLES: Record<ServiceArea, string> = {
+  LABORATORY: 'bg-blue-100 text-blue-700',
+  IMAGING: 'bg-purple-100 text-purple-700',
+  CONSULTATION: 'bg-green-100 text-green-700',
+  PROCEDURE: 'bg-amber-100 text-amber-700',
+  OTHER: 'bg-slate-100 text-slate-600',
+};
+
+const EMPTY_FORM: FormState = {
+  area: 'CONSULTATION',
+  name: '',
+  description: '',
+  price: '',
+};
 
 export function ServicesTab() {
   const [items, setItems] = useState<ServiceItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [areaFilter, setAreaFilter] = useState('');
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<ServiceItem | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
@@ -53,13 +91,15 @@ export function ServicesTab() {
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
-    if (!term) return items;
-    return items.filter(
-      (item) =>
+    return items.filter((item) => {
+      if (areaFilter && item.area !== areaFilter) return false;
+      if (!term) return true;
+      return (
         item.name.toLowerCase().includes(term) ||
-        item.code.toLowerCase().includes(term),
-    );
-  }, [items, search]);
+        item.code.toLowerCase().includes(term)
+      );
+    });
+  }, [items, search, areaFilter]);
 
   function openCreate() {
     setEditing(null);
@@ -71,7 +111,7 @@ export function ServicesTab() {
   function openEdit(item: ServiceItem) {
     setEditing(item);
     setForm({
-      code: item.code,
+      area: item.area,
       name: item.name,
       description: item.description ?? '',
       price: String(item.price),
@@ -98,7 +138,7 @@ export function ServicesTab() {
         });
       } else {
         await api.serviceCatalog.create({
-          code: form.code.trim(),
+          area: form.area,
           name: form.name.trim(),
           description: form.description.trim() || undefined,
           price,
@@ -135,23 +175,38 @@ export function ServicesTab() {
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <input
-          type="search"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Buscar por nombre o código..."
-          className="w-full max-w-md rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
-        />
+        <div className="flex flex-1 flex-col gap-2 sm:flex-row">
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Buscar por nombre o código..."
+            className="w-full max-w-md rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
+          />
+          <select
+            value={areaFilter}
+            onChange={(event) => setAreaFilter(event.target.value)}
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
+          >
+            <option value="">Todas las áreas</option>
+            {AREA_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
         <Button onClick={openCreate}>+ Nuevo servicio</Button>
       </div>
 
       {error ? <Alert tone="error">{error}</Alert> : null}
 
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-        <table className="w-full min-w-[640px] text-sm">
+        <table className="w-full min-w-[760px] text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wider text-slate-500">
             <tr>
               <th className="px-4 py-3 text-left">Código</th>
+              <th className="px-4 py-3 text-left">Área</th>
               <th className="px-4 py-3 text-left">Nombre</th>
               <th className="px-4 py-3 text-right">Precio</th>
               <th className="px-4 py-3 text-left">Estado</th>
@@ -161,13 +216,13 @@ export function ServicesTab() {
           <tbody className="divide-y divide-slate-100">
             {loading ? (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
+                <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
                   Cargando…
                 </td>
               </tr>
             ) : filtered.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
+                <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
                   No hay servicios registrados.
                 </td>
               </tr>
@@ -175,6 +230,15 @@ export function ServicesTab() {
               filtered.map((item) => (
                 <tr key={item.id} className="hover:bg-slate-50">
                   <td className="px-4 py-3 font-mono text-xs text-slate-700">{item.code}</td>
+                  <td className="px-4 py-3">
+                    <span
+                      className={`rounded-full px-2 py-1 text-xs font-medium ${
+                        AREA_STYLES[item.area] ?? AREA_STYLES.OTHER
+                      }`}
+                    >
+                      {AREA_LABELS[item.area] ?? item.area}
+                    </span>
+                  </td>
                   <td className="px-4 py-3 font-medium text-slate-900">{item.name}</td>
                   <td className="px-4 py-3 text-right text-slate-700">
                     {Number(item.price).toFixed(2)}
@@ -221,15 +285,43 @@ export function ServicesTab() {
         <form onSubmit={submit} className="space-y-4">
           {error ? <Alert tone="error">{error}</Alert> : null}
           <label className="block">
-            <span className="mb-1 block text-sm font-medium text-slate-700">Código *</span>
-            <Input
+            <span className="mb-1 block text-sm font-medium text-slate-700">Área *</span>
+            <select
               required
               disabled={Boolean(editing)}
-              value={form.code}
-              onChange={(event) => setForm({ ...form, code: event.target.value })}
-              placeholder="CONS-GEN"
-            />
+              value={form.area}
+              onChange={(event) =>
+                setForm({ ...form, area: event.target.value as ServiceArea })
+              }
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100 disabled:text-slate-500"
+            >
+              {AREA_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label} ({option.prefix})
+                </option>
+              ))}
+            </select>
+            {editing ? (
+              <span className="mt-1 block text-xs text-slate-500">
+                El área y el código no se pueden cambiar.
+              </span>
+            ) : null}
           </label>
+
+          {editing ? (
+            <label className="block">
+              <span className="mb-1 block text-sm font-medium text-slate-700">
+                Código
+              </span>
+              <Input value={editing.code} disabled />
+            </label>
+          ) : (
+            <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-600">
+              El código se generará automáticamente con el prefijo del área, por
+              ejemplo <span className="font-mono font-medium">LAB-7K2M9Q</span>.
+            </div>
+          )}
+
           <label className="block">
             <span className="mb-1 block text-sm font-medium text-slate-700">Nombre *</span>
             <Input

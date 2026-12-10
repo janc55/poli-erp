@@ -1,8 +1,10 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ServiceArea } from '@poli-erp/database';
 import { PrismaService } from '../../shared/prisma/prisma.service';
 import { AuditService } from '../../shared/audit/audit.service';
 import { CreateServiceDto, UpdateServiceDto } from './dto/service-catalog.dto';
 import { PaginationQueryDto } from '../../shared/dto/pagination.dto';
+import { generateServiceCode } from './service-code';
 
 @Injectable()
 export class ServiceCatalogService {
@@ -56,16 +58,12 @@ export class ServiceCatalogService {
   }
 
   async create(clinicId: string, actorId: string, dto: CreateServiceDto) {
-    const existing = await this.prisma.serviceCatalogItem.findFirst({
-      where: { clinicId, code: dto.code },
-    });
-    if (existing) {
-      throw new ConflictException(`Código ${dto.code} ya registrado`);
-    }
+    const code = await this.generateUniqueCode(clinicId, dto.area);
     const item = await this.prisma.serviceCatalogItem.create({
       data: {
         clinicId,
-        code: dto.code,
+        code,
+        area: dto.area,
         name: dto.name,
         description: dto.description,
         price: dto.price,
@@ -79,6 +77,20 @@ export class ServiceCatalogService {
       newData: item,
     });
     return { success: true, data: item };
+  }
+
+  private async generateUniqueCode(clinicId: string, area: ServiceArea) {
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const code = generateServiceCode(area);
+      const existing = await this.prisma.serviceCatalogItem.findFirst({
+        where: { clinicId, code },
+        select: { id: true },
+      });
+      if (!existing) return code;
+    }
+    throw new ConflictException(
+      'No se pudo generar un código único para el servicio. Intenta nuevamente.',
+    );
   }
 
   async update(clinicId: string, actorId: string, id: string, dto: UpdateServiceDto) {

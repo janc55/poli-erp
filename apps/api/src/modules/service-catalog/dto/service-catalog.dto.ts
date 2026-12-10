@@ -1,16 +1,11 @@
-import {
-  IsNumber,
-  IsOptional,
-  IsPositive,
-  IsString,
-  MinLength,
-} from 'class-validator';
+import { IsEnum, IsNumber, IsOptional, IsPositive, IsString, MinLength } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ServiceArea } from '@poli-erp/database';
 
 export class CreateServiceDto {
-  @ApiProperty()
-  @IsString()
-  code!: string;
+  @ApiProperty({ enum: ServiceArea })
+  @IsEnum(ServiceArea)
+  area!: ServiceArea;
 
   @ApiProperty()
   @IsString()

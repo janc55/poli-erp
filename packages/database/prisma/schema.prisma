@@ -158,6 +158,14 @@ enum ServiceOrderSource {
   DIRECT_SALE
 }
 
+enum ServiceArea {
+  LABORATORY
+  IMAGING
+  CONSULTATION
+  PROCEDURE
+  OTHER
+}
+
 enum ReceiptStatus {
   ISSUED
   VOIDED
@@ -852,9 +860,10 @@ model LabOrderItem {
 // ─── Facturación y Caja ──────────────────────────────────────────────────────
 
 model ServiceCatalogItem {
-  id          String   @id @default(uuid())
+  id          String      @id @default(uuid())
   clinicId    String
   code        String
+  area        ServiceArea @default(OTHER)
   name        String
   description String?
   price       Decimal  @db.Decimal(10, 2)
@@ -867,6 +876,7 @@ model ServiceCatalogItem {
   serviceOrderItems ServiceOrderItem[]
 
   @@unique([clinicId, code])
+  @@index([clinicId, area])
   @@map("service_catalog_items")
 }
 

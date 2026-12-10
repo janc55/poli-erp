@@ -1,4 +1,10 @@
-import { PermissionAction, PrismaClient, ProductCategory, Role } from '@prisma/client';
+import {
+  PermissionAction,
+  PrismaClient,
+  ProductCategory,
+  Role,
+  ServiceArea,
+} from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { seedAccounting } from './accounting-seed';
 
@@ -510,22 +516,65 @@ async function main() {
 
   // ─── Datos demo: catálogo de servicios ────────────────
   if (seedDemoData) {
-    const services = [
-      { code: 'CONS-GEN', name: 'Consulta Medicina General', price: 1500 },
-      { code: 'CONS-PED', name: 'Consulta Pediatría', price: 1300 },
-      { code: 'CONS-GIN', name: 'Consulta Ginecología', price: 1800 },
-      { code: 'CONS-CARD', name: 'Consulta Cardiología', price: 2500 },
-      { code: 'LAB-BASIC', name: 'Laboratorio básico', price: 2200 },
-      { code: 'ECG', name: 'Electrocardiograma', price: 1800 },
-      { code: 'INY', name: 'Aplicación de inyectable', price: 350 },
-      { code: 'CURAC', name: 'Curación simple', price: 500 },
-    ];
-    for (const s of services) {
-      await prisma.serviceCatalogItem.upsert({
-        where: { clinicId_code: { clinicId: clinic.id, code: s.code } },
-        update: {},
-        create: { clinicId: clinic.id, ...s },
-      });
+    const existingServices = await prisma.serviceCatalogItem.count({
+      where: { clinicId: clinic.id },
+    });
+    if (existingServices === 0) {
+      const services = [
+        {
+          code: 'CON-7K2M9Q',
+          area: ServiceArea.CONSULTATION,
+          name: 'Consulta Medicina General',
+          price: 1500,
+        },
+        {
+          code: 'CON-3F8T2N',
+          area: ServiceArea.CONSULTATION,
+          name: 'Consulta Pediatría',
+          price: 1300,
+        },
+        {
+          code: 'CON-9Q3R6W',
+          area: ServiceArea.CONSULTATION,
+          name: 'Consulta Ginecología',
+          price: 1800,
+        },
+        {
+          code: 'CON-4F7K2M',
+          area: ServiceArea.CONSULTATION,
+          name: 'Consulta Cardiología',
+          price: 2500,
+        },
+        {
+          code: 'LAB-9Q3T8N',
+          area: ServiceArea.LABORATORY,
+          name: 'Laboratorio básico',
+          price: 2200,
+        },
+        {
+          code: 'IMG-2B6R5W',
+          area: ServiceArea.IMAGING,
+          name: 'Electrocardiograma',
+          price: 1800,
+        },
+        {
+          code: 'PRO-7M4X9C',
+          area: ServiceArea.PROCEDURE,
+          name: 'Aplicación de inyectable',
+          price: 350,
+        },
+        {
+          code: 'PRO-3N8P2D',
+          area: ServiceArea.PROCEDURE,
+          name: 'Curación simple',
+          price: 500,
+        },
+      ];
+      for (const s of services) {
+        await prisma.serviceCatalogItem.create({
+          data: { clinicId: clinic.id, ...s },
+        });
+      }
     }
   }
 
