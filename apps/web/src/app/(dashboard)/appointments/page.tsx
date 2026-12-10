@@ -19,6 +19,7 @@ import {
   ChevronLeft,
   ChevronRight,
   MessageCircle,
+  Mail,
 } from 'lucide-react';
 import { api } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
@@ -38,7 +39,7 @@ interface Appointment {
   reason?: string;
   notes?: string;
   type?: 'IN_PERSON' | 'TELEMEDICINE' | string;
-  patient?: { id: string; firstName?: string; lastName?: string; fullName?: string; birthDate?: string; documentId?: string; phone?: string };
+  patient?: { id: string; firstName?: string; lastName?: string; fullName?: string; birthDate?: string; documentId?: string; dni?: string; phone?: string; email?: string | null };
   doctor?: { id: string; firstName?: string; lastName?: string; fullName?: string };
   specialty?: { id: string; name?: string };
   room?: { id: string; name?: string; number?: string };
@@ -59,7 +60,19 @@ interface Doctor {
 }
 interface Specialty { id: string; name: string }
 interface Room { id: string; name?: string; number?: string }
-interface Patient { id: string; firstName?: string; lastName?: string; fullName?: string; birthDate?: string; documentId?: string }
+interface Patient { id: string; firstName?: string; lastName?: string; fullName?: string; birthDate?: string; documentId?: string; dni?: string; phone?: string; email?: string | null }
+
+interface AppointmentConfirmation {
+  id?: string;
+  patientId?: string;
+  patientName: string;
+  patientPhone?: string | null;
+  patientEmail?: string | null;
+  doctorName?: string;
+  specialty?: string;
+  dateTime?: string;
+  created?: boolean;
+}
 
 function patientName(a: Appointment): string {
   if (a.patient?.fullName) return a.patient.fullName;
@@ -189,6 +202,157 @@ function PromptModal({
   );
 }
 
+// ─── Appointment confirmation summary ──────────────────────────────────
+function confirmationDateLabel(dateTime?: string): string {
+  if (!dateTime) return '—';
+  const date = new Date(dateTime);
+  if (Number.isNaN(date.getTime())) return '—';
+  const day = new Intl.DateTimeFormat('es-BO', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'America/La_Paz',
+  }).format(date);
+  const time = new Intl.DateTimeFormat('es-BO', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: 'America/La_Paz',
+  }).format(date);
+  return `${day} a las ${time}`;
+}
+
+function AppointmentConfirmationModal({
+  info,
+  onClose,
+}: {
+  info: AppointmentConfirmation | null;
+  onClose: () => void;
+}) {
+  if (!info) return null;
+  const whatsappUrl = buildAppointmentWhatsAppUrl({
+    phone: info.patientPhone,
+    patientName: info.patientName,
+    doctorName: info.doctorName,
+    specialty: info.specialty,
+    dateTime: info.dateTime,
+  });
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={info.created ? 'Cita registrada' : 'Cita confirmada'}
+      size="md"
+    >
+      <div className="space-y-4">
+        <div className="flex items-start gap-3 rounded-lg bg-green-50 p-4">
+          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-green-600" />
+          <div>
+            <p className="text-sm font-semibold text-green-900">
+              {info.created
+                ? 'La cita quedó registrada correctamente.'
+                : 'La cita quedó confirmada correctamente.'}
+            </p>
+            <p className="mt-1 text-sm text-green-800">
+              {info.patientName} · {confirmationDateLabel(info.dateTime)}
+            </p>
+          </div>
+        </div>
+
+        <dl className="space-y-2 rounded-lg border border-slate-200 p-4 text-sm">
+          <div className="flex justify-between gap-4">
+            <dt className="text-slate-500">Paciente</dt>
+            <dd className="text-right font-medium text-slate-900">
+              {info.patientName}
+            </dd>
+          </div>
+          {info.doctorName && (
+            <div className="flex justify-between gap-4">
+              <dt className="text-slate-500">Médico</dt>
+              <dd className="text-right text-slate-800">{info.doctorName}</dd>
+            </div>
+          )}
+          {info.specialty && (
+            <div className="flex justify-between gap-4">
+              <dt className="text-slate-500">Especialidad</dt>
+              <dd className="text-right text-slate-800">{info.specialty}</dd>
+            </div>
+          )}
+          <div className="flex justify-between gap-4">
+            <dt className="text-slate-500">Fecha y hora</dt>
+            <dd className="text-right text-slate-800">
+              {confirmationDateLabel(info.dateTime)}
+            </dd>
+          </div>
+        </dl>
+
+        {info.patientEmail ? (
+          <div className="flex items-start gap-2 rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-800">
+            <Mail className="mt-0.5 h-4 w-4 shrink-0" />
+            <p>
+              El correo de confirmación se enviará a{' '}
+              <span className="font-medium">{info.patientEmail}</span>.
+            </p>
+          </div>
+        ) : (
+          <div className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            El paciente no tiene correo registrado, por lo que no recibirá la
+            confirmación ni el recordatorio por email.
+            {info.patientId && (
+              <>
+                {' '}
+                <Link
+                  href={`/patients/${info.patientId}`}
+                  className="font-medium underline"
+                >
+                  Agregar correo en su ficha
+                </Link>
+                .
+              </>
+            )}
+          </div>
+        )}
+
+        {whatsappUrl ? (
+          <a
+            href={whatsappUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-700"
+          >
+            <MessageCircle className="h-4 w-4" />
+            Enviar confirmación por WhatsApp
+          </a>
+        ) : (
+          <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-500">
+            El paciente no tiene teléfono registrado para enviar el WhatsApp.
+          </p>
+        )}
+
+        <div className="flex flex-col-reverse gap-2 border-t border-slate-200 pt-4 sm:flex-row sm:justify-end">
+          {info.id && (
+            <Link
+              href={`/appointments/${info.id}`}
+              className="rounded-lg border border-slate-300 px-4 py-2 text-center text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Ver detalle
+            </Link>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700"
+          >
+            Cerrar
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 // ─── Patient search select ─────────────────────────────────────────────
 function PatientSearch({ value, onChange }: { value: string; onChange: (id: string, p: Patient | null) => void }) {
   const [q, setQ] = useState('');
@@ -240,11 +404,20 @@ function PatientSearch({ value, onChange }: { value: string; onChange: (id: stri
 }
 
 // ─── New appointment modal ─────────────────────────────────────────────
-function NewAppointmentModal({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: () => void }) {
+function NewAppointmentModal({
+  open,
+  onClose,
+  onCreated,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onCreated: (info: AppointmentConfirmation) => void;
+}) {
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [specialties, setSpecialties] = useState<Specialty[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [patientId, setPatientId] = useState('');
+  const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
   const [doctorId, setDoctorId] = useState('');
   const [specialtyId, setSpecialtyId] = useState('');
   const [roomId, setRoomId] = useState('');
@@ -276,7 +449,7 @@ function NewAppointmentModal({ open, onClose, onCreated }: { open: boolean; onCl
     setSaving(true);
     setError(null);
     try {
-      await api.appointments.create({
+      const created = await api.appointments.create({
         patientId,
         doctorId,
         specialtyId,
@@ -286,7 +459,19 @@ function NewAppointmentModal({ open, onClose, onCreated }: { open: boolean; onCl
         type,
         reason: reason || undefined,
       });
-      onCreated();
+      onCreated({
+        id: created.data?.id,
+        patientId,
+        patientName: selectedPatient
+          ? patientName({ patient: selectedPatient } as Appointment)
+          : 'Paciente',
+        patientPhone: selectedPatient?.phone,
+        patientEmail: selectedPatient?.email,
+        doctorName: selectedDoctor ? doctorName({ doctor: selectedDoctor }) : undefined,
+        specialty: specialtyOptions.find((item) => item.id === specialtyId)?.name,
+        dateTime: new Date(dateTime).toISOString(),
+        created: true,
+      });
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al crear cita');
@@ -306,7 +491,13 @@ function NewAppointmentModal({ open, onClose, onCreated }: { open: boolean; onCl
       <form onSubmit={submit} className="space-y-4">
         <div>
           <label className="mb-1 block text-sm font-medium text-slate-700">Paciente *</label>
-          <PatientSearch value={patientId} onChange={(id) => setPatientId(id)} />
+          <PatientSearch
+            value={patientId}
+            onChange={(id, patient) => {
+              setPatientId(id);
+              setSelectedPatient(patient);
+            }}
+          />
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
@@ -481,6 +672,7 @@ export default function AppointmentsPage() {
   const [statusFilter, setStatusFilter] = useState('');
 
   const [newOpen, setNewOpen] = useState(false);
+  const [confirmation, setConfirmation] = useState<AppointmentConfirmation | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Appointment | null>(null);
   const [reschedTarget, setReschedTarget] = useState<Appointment | null>(null);
   const [notesTarget, setNotesTarget] = useState<null | { kind: 'complete' | 'noShow'; item: Appointment }>(null);
@@ -546,15 +738,13 @@ export default function AppointmentsPage() {
   async function fetchAll() {
     setLoading((p) => ({ ...p, all: true }));
     try {
-      const res = await api.appointments.list({
-        page,
-        limit,
-        search: search || undefined,
-        status: statusFilter || undefined,
-      } as Record<string, string | number>);
+      const params: Record<string, string | number> = { page, limit };
+      if (search) params.search = search;
+      if (statusFilter) params.status = statusFilter;
+      const res = await api.appointments.list(params);
       const items = extractItems(res.data);
       setAllItems(items);
-      const total = (res as unknown as { data: { total?: number } }).data?.total;
+      const total = (res as unknown as { meta?: { total?: number } }).meta?.total;
       setAllTotal(typeof total === 'number' ? total : items.length);
     } catch (e) {
       console.error('list error', e);
@@ -580,9 +770,26 @@ export default function AppointmentsPage() {
   // ─── Actions ─────────────────────────────────────────────────────
   async function actConfirm(a: Appointment) {
     setLoading((p) => ({ ...p, [a.id]: true }));
-    try { await api.appointments.confirm(a.id); await refreshPolling(); if (tab === 'todas') fetchAll(); }
-    catch (e) { console.error(e); }
-    finally { setLoading((p) => ({ ...p, [a.id]: false })); }
+    try {
+      await api.appointments.confirm(a.id);
+      setConfirmation({
+        id: a.id,
+        patientId: a.patientId ?? a.patient?.id,
+        patientName: patientName(a),
+        patientPhone: a.patient?.phone,
+        patientEmail: a.patient?.email,
+        doctorName: doctorName(a),
+        specialty: a.specialty?.name,
+        dateTime: a.dateTime,
+        created: false,
+      });
+      await refreshPolling();
+      if (tab === 'todas') fetchAll();
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoading((p) => ({ ...p, [a.id]: false }));
+    }
   }
   async function actCheckIn(a: Appointment) {
     setLoading((p) => ({ ...p, [a.id]: true }));
@@ -927,7 +1134,19 @@ export default function AppointmentsPage() {
       )}
 
       {/* ── Modals ──────────────────────────────────────────── */}
-      <NewAppointmentModal open={newOpen} onClose={() => setNewOpen(false)} onCreated={() => { refreshPolling(); if (tab === 'todas') fetchAll(); }} />
+      <NewAppointmentModal
+        open={newOpen}
+        onClose={() => setNewOpen(false)}
+        onCreated={(info) => {
+          setConfirmation(info);
+          refreshPolling();
+          if (tab === 'todas') fetchAll();
+        }}
+      />
+      <AppointmentConfirmationModal
+        info={confirmation}
+        onClose={() => setConfirmation(null)}
+      />
       <PromptModal
         open={!!cancelTarget}
         onClose={() => setCancelTarget(null)}

@@ -62,7 +62,17 @@ export class AppointmentsService {
         skip,
         take: limit,
         include: {
-          patient: { select: { id: true, firstName: true, lastName: true, dni: true, phone: true } },
+          patient: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              dni: true,
+              phone: true,
+              email: true,
+              birthDate: true,
+            },
+          },
           doctor: { select: { id: true, firstName: true, lastName: true } },
           specialty: true,
           queueEntry: true,
@@ -463,7 +473,17 @@ export class AppointmentsService {
       include: {
         appointment: {
           include: {
-            patient: { select: { firstName: true, lastName: true, dni: true } },
+            patient: {
+              select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                dni: true,
+                phone: true,
+                email: true,
+                birthDate: true,
+              },
+            },
             specialty: true,
             doctor: { select: { firstName: true, lastName: true } },
           },
@@ -475,19 +495,27 @@ export class AppointmentsService {
   }
 
   async getToday(clinicId: string, user?: AuthUser) {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
+    const timeZone = await this.getClinicTimezone(clinicId);
+    const today = zonedDayBounds(new Date(), timeZone);
 
     const data = await this.prisma.appointment.findMany({
       where: {
         clinicId,
         ...(user?.role === 'DOCTOR' && { doctorId: user.id }),
-        dateTime: { gte: today, lt: tomorrow },
+        dateTime: { gte: today.start, lt: today.end },
       },
       include: {
-        patient: { select: { firstName: true, lastName: true, dni: true } },
+        patient: {
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            dni: true,
+            phone: true,
+            email: true,
+            birthDate: true,
+          },
+        },
         doctor: { select: { firstName: true, lastName: true } },
         specialty: true,
         queueEntry: true,

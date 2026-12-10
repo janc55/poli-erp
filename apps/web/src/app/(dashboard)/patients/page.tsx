@@ -27,6 +27,7 @@ interface PatientFormData {
   birthDate: string;
   gender: string;
   phone: string;
+  email: string;
 }
 
 const emptyForm: PatientFormData = {
@@ -36,6 +37,7 @@ const emptyForm: PatientFormData = {
   birthDate: '',
   gender: 'MALE',
   phone: '',
+  email: '',
 };
 
 const GENDER_LABELS: Record<string, string> = {
@@ -281,6 +283,7 @@ function PatientModal({
         birthDate: form.birthDate,
         gender: form.gender,
         phone: form.phone.trim() || undefined,
+        email: form.email.trim() || undefined,
       });
       await onSaved();
     } catch (err) {
@@ -362,14 +365,30 @@ function PatientModal({
                 <option value="OTHER">Otro</option>
               </select>
             </label>
-            <label className="block sm:col-span-2">
+            <label className="block">
               <span className="mb-1 block text-sm font-medium text-slate-700">Teléfono</span>
               <input
                 type="tel"
                 value={form.phone}
                 onChange={(e) => setField('phone', e.target.value)}
+                placeholder="Ej. 72454767"
                 className="rounded-lg border border-slate-300 px-3 py-2 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100 w-full"
               />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-sm font-medium text-slate-700">
+                Correo electrónico
+              </span>
+              <input
+                type="email"
+                value={form.email}
+                onChange={(e) => setField('email', e.target.value)}
+                placeholder="paciente@correo.com"
+                className="rounded-lg border border-slate-300 px-3 py-2 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100 w-full"
+              />
+              <span className="mt-1 block text-xs text-slate-500">
+                Se usa para enviar la confirmación y el recordatorio de la cita.
+              </span>
             </label>
           </div>
 

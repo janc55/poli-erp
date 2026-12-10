@@ -20,10 +20,15 @@ import {
   Download,
   Trash2,
   Eye,
+  Pencil,
 } from 'lucide-react';
 import { api, uploadFile, fetchFileBlob, downloadFile } from '@/lib/api/client';
 import { useAuth } from '@/hooks/useAuth';
-import { BILLING_VIEW_ROLES, hasAnyRole } from '@/lib/roles';
+import {
+  BILLING_VIEW_ROLES,
+  PATIENT_WRITE_ROLES,
+  hasAnyRole,
+} from '@/lib/roles';
 import { cn } from '@/lib/utils';
 import {
   calculateAge,
@@ -126,11 +131,13 @@ export default function PatientDetailPage() {
   const router = useRouter();
   const patientId = params?.id;
   const { user } = useAuth();
+  const canManagePatients = hasAnyRole(user?.role, PATIENT_WRITE_ROLES);
   const tabs = hasAnyRole(user?.role, BILLING_VIEW_ROLES)
     ? TABS
     : TABS.filter((item) => item.id !== 'billing');
 
   const [tab, setTab] = useState<Tab>('info');
+  const [contactOpen, setContactOpen] = useState(false);
   const [patient, setPatient] = useState<Patient | null>(null);
   const [records, setRecords] = useState<MedicalRecord[]>([]);
   const [timeline, setTimeline] = useState<Timeline | null>(null);
@@ -247,7 +254,7 @@ export default function PatientDetailPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <Link
           href="/patients"
           className="inline-flex items-center gap-2 text-sm text-slate-600 hover:text-slate-900"
@@ -255,6 +262,16 @@ export default function PatientDetailPage() {
           <ArrowLeft className="h-4 w-4" />
           Volver a pacientes
         </Link>
+        {canManagePatients && (
+          <button
+            type="button"
+            onClick={() => setContactOpen(true)}
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            <Pencil className="h-4 w-4" />
+            Editar contacto
+          </button>
+        )}
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
@@ -364,6 +381,121 @@ export default function PatientDetailPage() {
           {error}
         </div>
       )}
+
+      {contactOpen && (
+        <EditContactModal
+          patient={patient}
+          onClose={() => setContactOpen(false)}
+          onSaved={loadPatient}
+        />
+      )}
+    </div>
+  );
+}
+
+function EditContactModal({
+  patient,
+  onClose,
+  onSaved,
+}: {
+  patient: Patient;
+  onClose: () => void;
+  onSaved: () => Promise<void> | void;
+}) {
+  const [phone, setPhone] = useState(patient.phone ?? '');
+  const [email, setEmail] = useState(patient.email ?? '');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    if (!phone.trim()) {
+      setError('El teléfono es obligatorio.');
+      return;
+    }
+    try {
+      setSaving(true);
+      await api.patients.update(patient.id, {
+        phone: phone.trim(),
+        ...(email.trim() ? { email: email.trim() } : {}),
+      });
+      await onSaved();
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error al guardar los datos de contacto');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div className="w-full max-w-md rounded-xl bg-white shadow-xl">
+        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+          <h3 className="text-lg font-semibold text-slate-900">
+            Editar contacto
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+            aria-label="Cerrar"
+          >
+            ✕
+          </button>
+        </div>
+        <form onSubmit={submit} className="space-y-4 px-6 py-5">
+          <label className="block">
+            <span className="mb-1 block text-sm font-medium text-slate-700">
+              Teléfono
+            </span>
+            <input
+              type="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="Ej. 72454767"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-sm font-medium text-slate-700">
+              Correo electrónico
+            </span>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="paciente@correo.com"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
+            />
+            <span className="mt-1 block text-xs text-slate-500">
+              Se usa para enviar la confirmación y el recordatorio de las citas.
+            </span>
+          </label>
+          {error && (
+            <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+              {error}
+            </p>
+          )}
+          <div className="flex flex-col-reverse gap-2 border-t border-slate-200 pt-4 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {saving ? 'Guardando...' : 'Guardar cambios'}
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }
