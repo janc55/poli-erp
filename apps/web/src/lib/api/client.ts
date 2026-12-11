@@ -784,9 +784,20 @@ export const api = {
         patientsToday: number;
         appointmentsToday: number;
         waitingQueue: number;
-        pendingBilling: number;
-        todayRevenue: number;
+        pendingBilling: number | null;
+        todayRevenue: number | null;
         activeDoctors: number;
+        newPatientsToday: number | null;
+        pendingLabOrders: number;
+        appointmentsByStatus: {
+          scheduled: number;
+          confirmed: number;
+          checkedIn: number;
+          inProgress: number;
+          completed: number;
+          cancelled: number;
+          noShow: number;
+        };
       }>>('/reports/dashboard'),
     byDate: (start: string, end: string, groupBy: 'day' | 'week' | 'month' = 'day') =>
       rawRequest<ApiResponse<unknown[]>>(

@@ -12,7 +12,16 @@ export class ReportsController {
   constructor(private service: ReportsService) {}
 
   @Get('dashboard')
-  @RequirePermissions('reports:read')
+  @Roles(
+    Role.SUPER_ADMIN,
+    Role.ADMIN,
+    Role.DOCTOR,
+    Role.NURSE,
+    Role.RECEPTION,
+    Role.ACCOUNTING,
+    Role.PHARMACY,
+    Role.LAB,
+  )
   dashboard(@CurrentUser() user: AuthUser) {
     return this.service.dashboard(user.clinicId, user);
   }

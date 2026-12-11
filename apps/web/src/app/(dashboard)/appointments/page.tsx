@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
 import {
   Plus,
@@ -654,8 +654,9 @@ function NotesPrompt({ open, onClose, onConfirm, title }: {
 // ──────────────────────────────────────────────────────────────────────
 // ─── Main component ───────────────────────────────────────────────────
 // ──────────────────────────────────────────────────────────────────────
-export default function AppointmentsPage() {
+function AppointmentsContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { user } = useAuth();
   const canManageAppointments = hasAnyRole(user?.role, APPOINTMENT_WRITE_ROLES);
   const [tab, setTab] = useState<Tab>('hoy');
@@ -692,6 +693,13 @@ export default function AppointmentsPage() {
     return () => { active = false; clearInterval(id); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (searchParams.get('new') === '1' && canManageAppointments) {
+      setNewOpen(true);
+      router.replace('/appointments');
+    }
+  }, [canManageAppointments, router, searchParams]);
 
   async function refreshPolling() {
     try {
@@ -1304,5 +1312,19 @@ function WaitingSince({ since }: { since: string }) {
   const h = Math.floor(diff / 60);
   const m = diff % 60;
   return <span>{h > 0 ? `${h}h ${m}m` : `${m}m`}</span>;
+}
+
+export default function AppointmentsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="p-10 text-center text-slate-500">
+          Cargando citas...
+        </div>
+      }
+    >
+      <AppointmentsContent />
+    </Suspense>
+  );
 }
 

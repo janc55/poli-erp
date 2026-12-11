@@ -60,5 +60,27 @@ describe('Auth E2E', () => {
       .set('Authorization', `Bearer ${accessToken}`)
       .expect(200);
     expect(res.body.data).toHaveProperty('appointmentsToday');
+    expect(res.body.data).toHaveProperty('appointmentsByStatus');
+    expect(res.body.data).toHaveProperty('pendingLabOrders');
+  });
+
+  it('allows non-report roles to load their own dashboard', async () => {
+    for (const [email, password] of [
+      ['recepcion@unior.local', 'Recep123!'],
+      ['farmacia@unior.local', 'Farma123!'],
+    ]) {
+      const login = await request(app.getHttpServer())
+        .post('/api/auth/login')
+        .send({ email, password })
+        .expect(201);
+
+      const res = await request(app.getHttpServer())
+        .get('/api/reports/dashboard')
+        .set('Authorization', `Bearer ${login.body.accessToken}`)
+        .expect(200);
+
+      expect(res.body.data).toHaveProperty('appointmentsByStatus');
+      expect(res.body.data).toHaveProperty('waitingQueue');
+    }
   });
 });

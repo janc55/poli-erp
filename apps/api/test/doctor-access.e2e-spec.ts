@@ -248,6 +248,14 @@ describe('Doctor access E2E', () => {
       .get(`/api/reports/clinical?start=${start}&end=${end}`)
       .set('Authorization', `Bearer ${doctorToken}`)
       .expect(200);
+
+    const dashboard = await request(app.getHttpServer())
+      .get('/api/reports/dashboard')
+      .set('Authorization', `Bearer ${doctorToken}`)
+      .expect(200);
+    expect(dashboard.body.data.appointmentsByStatus).toBeDefined();
+    expect(dashboard.body.data.pendingBilling).toBeNull();
+    expect(dashboard.body.data.todayRevenue).toBeNull();
   });
 
   it('valida la presión en español y permite editar con changeReason', async () => {

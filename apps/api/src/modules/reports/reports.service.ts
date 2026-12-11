@@ -2,75 +2,149 @@ import { Injectable } from '@nestjs/common';
 import {
   AppointmentStatus,
   BillingStatus,
+  LabOrderStatus,
   QueueStatus,
 } from '@poli-erp/database';
 import { PrismaService } from '../../shared/prisma/prisma.service';
 import type { AuthUser } from '../../shared/decorators/current-user.decorator';
+import { zonedDayBounds } from '../../shared/time/clinic-time';
 
 @Injectable()
 export class ReportsService {
   constructor(private prisma: PrismaService) {}
 
   async dashboard(clinicId: string, user?: AuthUser) {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
+    const timeZone = await this.getClinicTimezone(clinicId);
+    const today = zonedDayBounds(new Date(), timeZone);
     const doctorId = user?.role === 'DOCTOR' ? user.id : undefined;
+    const canSeeBilling = [
+      'SUPER_ADMIN',
+      'ADMIN',
+      'RECEPTION',
+      'ACCOUNTING',
+    ].includes(user?.role ?? '');
     const canSeeFinancial = ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTING'].includes(
       user?.role ?? '',
     );
 
-    const [appointmentsToday, patientsToday, waitingQueue, activeDoctors] =
-      await Promise.all([
-        this.prisma.appointment.count({
-          where: {
-            clinicId,
-            ...(doctorId && { doctorId }),
-            dateTime: { gte: today, lt: tomorrow },
+    const [
+      appointmentsToday,
+      patientsToday,
+      waitingQueue,
+      activeDoctors,
+      statusRows,
+      pendingLabOrders,
+      newPatientsToday,
+    ] = await Promise.all([
+      this.prisma.appointment.count({
+        where: {
+          clinicId,
+          ...(doctorId && { doctorId }),
+          dateTime: { gte: today.start, lt: today.end },
+        },
+      }),
+      this.prisma.appointment.count({
+        where: {
+          clinicId,
+          ...(doctorId && { doctorId }),
+          dateTime: { gte: today.start, lt: today.end },
+          status: {
+            in: [AppointmentStatus.COMPLETED, AppointmentStatus.IN_PROGRESS],
           },
-        }),
-        this.prisma.appointment.count({
-          where: {
-            clinicId,
-            ...(doctorId && { doctorId }),
-            dateTime: { gte: today, lt: tomorrow },
-            status: {
-              in: [AppointmentStatus.COMPLETED, AppointmentStatus.IN_PROGRESS],
+        },
+      }),
+      this.prisma.queueEntry.count({
+        where: {
+          status: QueueStatus.WAITING,
+          appointment: { clinicId, ...(doctorId && { doctorId }) },
+        },
+      }),
+      this.prisma.user.count({
+        where: {
+          clinicId,
+          isActive: true,
+          role: { in: ['DOCTOR', 'NURSE'] },
+        },
+      }),
+      this.prisma.appointment.groupBy({
+        by: ['status'],
+        where: {
+          clinicId,
+          ...(doctorId && { doctorId }),
+          dateTime: { gte: today.start, lt: today.end },
+        },
+        _count: { _all: true },
+      }),
+      this.prisma.labOrder.count({
+        where: {
+          status: {
+            in: [LabOrderStatus.REQUESTED, LabOrderStatus.IN_PROGRESS],
+          },
+          medicalRecord: { clinicId, ...(doctorId && { doctorId }) },
+        },
+      }),
+      doctorId
+        ? Promise.resolve(null)
+        : this.prisma.patient.count({
+            where: {
+              clinicId,
+              isActive: true,
+              createdAt: { gte: today.start, lt: today.end },
             },
-          },
-        }),
-        this.prisma.queueEntry.count({
-          where: {
-            status: QueueStatus.WAITING,
-            appointment: { clinicId, ...(doctorId && { doctorId }) },
-          },
-        }),
-        this.prisma.user.count({
-          where: {
-            clinicId,
-            isActive: true,
-            role: { in: ['DOCTOR', 'NURSE'] },
-          },
-        }),
-      ]);
+          }),
+    ]);
+
+    const appointmentsByStatus = {
+      scheduled: 0,
+      confirmed: 0,
+      checkedIn: 0,
+      inProgress: 0,
+      completed: 0,
+      cancelled: 0,
+      noShow: 0,
+    };
+    for (const row of statusRows) {
+      const count = row._count._all;
+      switch (row.status) {
+        case AppointmentStatus.SCHEDULED:
+          appointmentsByStatus.scheduled = count;
+          break;
+        case AppointmentStatus.CONFIRMED:
+          appointmentsByStatus.confirmed = count;
+          break;
+        case AppointmentStatus.CHECKED_IN:
+          appointmentsByStatus.checkedIn = count;
+          break;
+        case AppointmentStatus.IN_PROGRESS:
+          appointmentsByStatus.inProgress = count;
+          break;
+        case AppointmentStatus.COMPLETED:
+          appointmentsByStatus.completed = count;
+          break;
+        case AppointmentStatus.CANCELLED:
+          appointmentsByStatus.cancelled = count;
+          break;
+        case AppointmentStatus.NO_SHOW:
+          appointmentsByStatus.noShow = count;
+          break;
+      }
+    }
 
     let pendingBilling: number | null = null;
     let todayRevenue: number | null = null;
+    if (canSeeBilling) {
+      pendingBilling = await this.prisma.billing.count({
+        where: { clinicId, status: BillingStatus.PENDING, isActive: true },
+      });
+    }
     if (canSeeFinancial) {
-      const [billing, payments] = await Promise.all([
-        this.prisma.billing.count({
-          where: { clinicId, status: BillingStatus.PENDING, isActive: true },
-        }),
-        this.prisma.payment.aggregate({
-          where: {
-            billing: { clinicId },
-            paidAt: { gte: today, lt: tomorrow },
-          },
-          _sum: { amount: true },
-        }),
-      ]);
-      pendingBilling = billing;
+      const payments = await this.prisma.payment.aggregate({
+        where: {
+          billing: { clinicId },
+          paidAt: { gte: today.start, lt: today.end },
+        },
+        _sum: { amount: true },
+      });
       todayRevenue = Number(payments._sum.amount ?? 0);
     }
 
@@ -83,8 +157,19 @@ export class ReportsService {
         pendingBilling,
         todayRevenue,
         activeDoctors,
+        newPatientsToday,
+        pendingLabOrders,
+        appointmentsByStatus,
       },
     };
+  }
+
+  private async getClinicTimezone(clinicId: string) {
+    const clinic = await this.prisma.clinic.findFirst({
+      where: { id: clinicId },
+      select: { timezone: true },
+    });
+    return clinic?.timezone || 'America/La_Paz';
   }
 
   async byDateRange(

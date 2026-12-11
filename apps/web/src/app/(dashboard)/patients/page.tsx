@@ -1,6 +1,7 @@
 'use client';
 
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, Suspense, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { calculateAge } from '@/lib/format';
@@ -63,7 +64,9 @@ function isActive(p: Patient) {
   return p.isActive ?? p.active ?? true;
 }
 
-export default function PatientsPage() {
+function PatientsContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const { user } = useAuth();
   const canManagePatients = hasAnyRole(user?.role, PATIENT_WRITE_ROLES);
   const [patients, setPatients] = useState<Patient[]>([]);
@@ -96,6 +99,13 @@ export default function PatientsPage() {
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, search]);
+
+  useEffect(() => {
+    if (searchParams.get('new') === '1' && canManagePatients) {
+      setModalOpen(true);
+      router.replace('/patients');
+    }
+  }, [canManagePatients, router, searchParams]);
 
   async function deactivate(p: Patient) {
     if (!confirm(`¿Desactivar al paciente ${p.firstName ?? ''} ${p.lastName ?? ''}?`)) return;
@@ -415,5 +425,19 @@ function PatientModal({
         </form>
       </div>
     </div>
+  );
+}
+
+export default function PatientsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="p-10 text-center text-slate-500">
+          Cargando pacientes...
+        </div>
+      }
+    >
+      <PatientsContent />
+    </Suspense>
   );
 }
