@@ -360,6 +360,17 @@ describe('Flujo crítico E2E', () => {
       .expect(201);
     expect(results.body.data.status).toBe('IN_PROGRESS');
 
+    const validated = await request(app.getHttpServer())
+      .post(`/api/lab-orders/${created.labOrderId}/validate`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({})
+      .expect(201);
+    expect(validated.body.data.status).toBe('COMPLETED');
+    const labNotification = await prisma.notificationMessage.findFirst({
+      where: { labOrderId: created.labOrderId },
+    });
+    expect(labNotification?.type).toBe('LAB_RESULT_READY');
+
     const completed = await request(app.getHttpServer())
       .post(`/api/queue/${created.queueEntryId}/complete`)
       .set('Authorization', `Bearer ${adminToken}`)

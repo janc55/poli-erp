@@ -335,7 +335,11 @@ export class LabOrdersService {
     if (!canSeeResults) {
       return {
         ...order,
-        items: order.items.map((item) => ({ ...item, results: [] })),
+        items: order.items.map((item) => ({
+          ...item,
+          results: [],
+          corrections: [],
+        })),
       };
     }
     if (!canSeeDrafts) {
