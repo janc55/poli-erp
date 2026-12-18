@@ -15,6 +15,7 @@ import { LabOrdersService } from './lab-orders.service';
 import {
   CancelLabOrderDto,
   CollectLabOrderDto,
+  CorrectLabItemResultsDto,
   CreateLabExamTypeDto,
   CreateLabOrderDto,
   DeliverLabOrderDto,
@@ -116,6 +117,24 @@ export class LabOrdersController {
     @Body() dto: ValidateLabOrderDto,
   ) {
     return this.service.validate(user.clinicId, user.id, id, dto, user);
+  }
+
+  @Post(':id/items/:itemId/correct')
+  @RequirePermissions('laboratory:validate')
+  correctItemResults(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Param('itemId') itemId: string,
+    @Body() dto: CorrectLabItemResultsDto,
+  ) {
+    return this.service.correctItemResults(
+      user.clinicId,
+      user.id,
+      id,
+      itemId,
+      dto,
+      user,
+    );
   }
 
   @Post(':id/cancel')

@@ -171,6 +171,23 @@ export class RecordLabResultsDto {
   items!: LabItemResultInputDto[];
 }
 
+export class CorrectLabItemResultsDto {
+  @ApiProperty()
+  @IsString()
+  reason!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  resultNotes?: string;
+
+  @ApiProperty({ type: [LabResultInputDto] })
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => LabResultInputDto)
+  results!: LabResultInputDto[];
+}
+
 export class ValidateLabOrderDto {
   @ApiPropertyOptional({ type: [String] })
   @IsOptional()

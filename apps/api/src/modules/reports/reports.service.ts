@@ -338,6 +338,147 @@ export class ReportsService {
     return { success: true, data: enriched };
   }
 
+  async laboratory(
+    clinicId: string,
+    start: Date,
+    end: Date,
+    user?: AuthUser,
+  ) {
+    const doctorId = user?.role === 'DOCTOR' ? user.id : undefined;
+    const canSeeFinancial = ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTING'].includes(
+      user?.role ?? '',
+    );
+    const orders = await this.prisma.labOrder.findMany({
+      where: {
+        clinicId,
+        ...(doctorId && { doctorId }),
+        createdAt: { gte: start, lt: end },
+      },
+      select: {
+        id: true,
+        status: true,
+        source: true,
+        priority: true,
+        createdAt: true,
+        collectedAt: true,
+        validatedAt: true,
+        items: {
+          select: {
+            examTypeId: true,
+            examCode: true,
+            examName: true,
+            status: true,
+            unitPrice: true,
+          },
+        },
+        serviceOrder: {
+          select: { status: true, subtotal: true, paidAmount: true },
+        },
+      },
+    });
+
+    const byStatus = {
+      requested: 0,
+      inProgress: 0,
+      completed: 0,
+      cancelled: 0,
+    };
+    const bySource: Record<string, number> = {
+      INTERNAL: 0,
+      EXTERNAL: 0,
+      DIRECT: 0,
+    };
+    const byPriority: Record<string, number> = { ROUTINE: 0, URGENT: 0 };
+    const byExam = new Map<
+      string,
+      { examTypeId: string; code: string; name: string; count: number; validated: number }
+    >();
+    const pendingAging = { lt2h: 0, from2to6h: 0, over6h: 0 };
+    const now = Date.now();
+    let totalExams = 0;
+    let validatedExams = 0;
+    let turnaroundSum = 0;
+    let turnaroundCount = 0;
+    let billedAmount = 0;
+    let collectedRevenue = 0;
+
+    for (const order of orders) {
+      if (order.status === LabOrderStatus.REQUESTED) byStatus.requested++;
+      if (order.status === LabOrderStatus.IN_PROGRESS) byStatus.inProgress++;
+      if (order.status === LabOrderStatus.COMPLETED) byStatus.completed++;
+      if (order.status === LabOrderStatus.CANCELLED) byStatus.cancelled++;
+
+      bySource[order.source] = (bySource[order.source] ?? 0) + 1;
+      byPriority[order.priority] = (byPriority[order.priority] ?? 0) + 1;
+
+      if (
+        order.status === LabOrderStatus.REQUESTED ||
+        order.status === LabOrderStatus.IN_PROGRESS
+      ) {
+        const hours = (now - order.createdAt.getTime()) / 3_600_000;
+        if (hours < 2) pendingAging.lt2h++;
+        else if (hours <= 6) pendingAging.from2to6h++;
+        else pendingAging.over6h++;
+      }
+
+      if (order.status === LabOrderStatus.COMPLETED) {
+        if (order.collectedAt && order.validatedAt) {
+          turnaroundSum +=
+            (order.validatedAt.getTime() - order.collectedAt.getTime()) / 3_600_000;
+          turnaroundCount++;
+        } else if (order.validatedAt) {
+          turnaroundSum +=
+            (order.validatedAt.getTime() - order.createdAt.getTime()) / 3_600_000;
+          turnaroundCount++;
+        }
+      }
+
+      if (order.serviceOrder && order.serviceOrder.status !== 'CANCELLED') {
+        billedAmount += Number(order.serviceOrder.subtotal ?? 0);
+        collectedRevenue += Number(order.serviceOrder.paidAmount ?? 0);
+      }
+
+      for (const item of order.items) {
+        totalExams++;
+        if (item.status === 'VALIDATED') validatedExams++;
+        const current = byExam.get(item.examTypeId) ?? {
+          examTypeId: item.examTypeId,
+          code: item.examCode,
+          name: item.examName,
+          count: 0,
+          validated: 0,
+        };
+        current.count++;
+        if (item.status === 'VALIDATED') current.validated++;
+        byExam.set(item.examTypeId, current);
+      }
+    }
+
+    return {
+      success: true,
+      data: {
+        totalOrders: orders.length,
+        totalExams,
+        validatedExams,
+        byStatus,
+        bySource,
+        byPriority,
+        pendingAging,
+        avgTurnaroundHours:
+          turnaroundCount > 0
+            ? Number((turnaroundSum / turnaroundCount).toFixed(2))
+            : null,
+        financial: canSeeFinancial
+          ? {
+              billedAmount,
+              collectedRevenue,
+            }
+          : null,
+        byExam: Array.from(byExam.values()).sort((a, b) => b.count - a.count),
+      },
+    };
+  }
+
   async invoices(clinicId: string, query: { start?: Date; end?: Date }) {
     const where = {
       clinicId,

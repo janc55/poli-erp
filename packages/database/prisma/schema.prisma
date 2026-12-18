@@ -408,6 +408,7 @@ model User {
   labOrdersDelivered    LabOrder[]             @relation("LabOrderDeliveredBy")
   labItemsEntered       LabOrderItem[]         @relation("LabItemEnteredBy")
   labItemsValidated     LabOrderItem[]         @relation("LabItemValidatedBy")
+  labItemCorrections    LabOrderItemCorrection[]
   audits                Audit[]
   cashSessionsOpened    CashSession[]          @relation("CashSessionOpener")
   cashSessionsClosed    CashSession[]          @relation("CashSessionCloser")
@@ -543,6 +544,7 @@ enum NotificationType {
   RESCHEDULED
   CANCELLED
   MANUAL
+  LAB_RESULT_READY
 }
 
 enum NotificationStatus {
@@ -559,6 +561,7 @@ model NotificationMessage {
   clinicId          String
   patientId         String?
   appointmentId     String?
+  labOrderId        String?
   channel           NotificationChannel @default(EMAIL)
   type              NotificationType
   recipient         String
@@ -580,9 +583,11 @@ model NotificationMessage {
   clinic      Clinic       @relation(fields: [clinicId], references: [id], onDelete: Cascade)
   patient     Patient?     @relation(fields: [patientId], references: [id], onDelete: SetNull)
   appointment Appointment? @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  labOrder    LabOrder?    @relation(fields: [labOrderId], references: [id], onDelete: Cascade)
 
   @@index([clinicId, status, scheduledAt])
   @@index([appointmentId])
+  @@index([labOrderId])
   @@map("notification_messages")
 }
 
@@ -942,6 +947,7 @@ model LabOrder {
   deliveredBy   User?          @relation("LabOrderDeliveredBy", fields: [deliveredByUserId], references: [id])
   items         LabOrderItem[]
   serviceOrder  ServiceOrder?
+  notificationMessages NotificationMessage[]
 
   @@unique([clinicId, orderNumber])
   @@index([clinicId, status])
@@ -972,10 +978,27 @@ model LabOrderItem {
   enteredBy   User?          @relation("LabItemEnteredBy", fields: [enteredByUserId], references: [id])
   validatedBy User?          @relation("LabItemValidatedBy", fields: [validatedByUserId], references: [id])
   results     LabResult[]
+  corrections LabOrderItemCorrection[]
 
   @@index([labOrderId])
   @@index([examTypeId])
   @@map("lab_order_items")
+}
+
+model LabOrderItemCorrection {
+  id                   String   @id @default(uuid())
+  labOrderItemId       String
+  reason               String
+  previousResults      Json
+  previousResultNotes  String?
+  correctedByUserId    String
+  createdAt            DateTime @default(now())
+
+  labOrderItem LabOrderItem @relation(fields: [labOrderItemId], references: [id], onDelete: Cascade)
+  correctedBy  User         @relation(fields: [correctedByUserId], references: [id])
+
+  @@index([labOrderItemId])
+  @@map("lab_order_item_corrections")
 }
 
 model LabResult {

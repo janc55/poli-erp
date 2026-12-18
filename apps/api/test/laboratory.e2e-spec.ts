@@ -215,6 +215,21 @@ describe('Laboratory E2E', () => {
     expect(validated.body.data.status).toBe('COMPLETED');
     expect(validated.body.data.items[0].status).toBe('VALIDATED');
 
+    const corrected = await request(app.getHttpServer())
+      .post(`/api/lab-orders/${orderId}/items/${itemId}/correct`)
+      .set('Authorization', `Bearer ${labToken}`)
+      .send({
+        reason: 'Valor corregido por repetición de muestra',
+        results: [{ analyteId: glucoseAnalyteId, valueNumeric: 150 }],
+      })
+      .expect(201);
+    expect(corrected.body.data.status).toBe('COMPLETED');
+    expect(corrected.body.data.items[0].status).toBe('VALIDATED');
+    expect(corrected.body.data.items[0].results[0].flag).toBe('HIGH');
+    expect(corrected.body.data.items[0].corrections[0].reason).toBe(
+      'Valor corregido por repetición de muestra',
+    );
+
     const receptionView = await request(app.getHttpServer())
       .get(`/api/lab-orders/${orderId}`)
       .set('Authorization', `Bearer ${receptionToken}`)
@@ -227,5 +242,25 @@ describe('Laboratory E2E', () => {
       .set('Authorization', `Bearer ${adminToken}`);
     expect(pdf.status).toBe(200);
     expect(pdf.headers['content-type']).toContain('application/pdf');
+
+    const start = new Date(Date.now() - 86_400_000).toISOString();
+    const end = new Date(Date.now() + 86_400_000).toISOString();
+    const adminReport = await request(app.getHttpServer())
+      .get(`/api/reports/laboratory?start=${start}&end=${end}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(adminReport.body.data.totalOrders).toBeGreaterThanOrEqual(1);
+    expect(adminReport.body.data.financial).not.toBeNull();
+
+    const labReport = await request(app.getHttpServer())
+      .get(`/api/reports/laboratory?start=${start}&end=${end}`)
+      .set('Authorization', `Bearer ${labToken}`)
+      .expect(200);
+    expect(labReport.body.data.financial).toBeNull();
+
+    await request(app.getHttpServer())
+      .get(`/api/reports/laboratory?start=${start}&end=${end}`)
+      .set('Authorization', `Bearer ${receptionToken}`)
+      .expect(403);
   });
 });

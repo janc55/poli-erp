@@ -1077,6 +1077,13 @@ export class PdfService {
               include: { analytes: { orderBy: { sortOrder: 'asc' } } },
             },
             results: true,
+            corrections: {
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+              include: {
+                correctedBy: { select: { firstName: true, lastName: true } },
+              },
+            },
           },
         },
       },
@@ -1224,6 +1231,21 @@ export class PdfService {
               .fontSize(8)
               .fillColor(COLORS.muted)
               .text(`Observaciones: ${item.resultNotes}`, { indent: 4 });
+          }
+          const lastCorrection = item.corrections[0];
+          if (lastCorrection) {
+            doc
+              .font('Helvetica')
+              .fontSize(7.5)
+              .fillColor('#B45309')
+              .text(
+                `Resultado corregido (${this.date(lastCorrection.createdAt, clinic)}${
+                  lastCorrection.correctedBy
+                    ? ` · ${fullName(lastCorrection.correctedBy)}`
+                    : ''
+                }): ${lastCorrection.reason}`,
+                { indent: 4 },
+              );
           }
         }
 

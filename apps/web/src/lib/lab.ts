@@ -79,6 +79,15 @@ export interface LabOrderItem {
   validatedBy?: { id: string; firstName?: string; lastName?: string } | null;
   results: LabResult[];
   examType?: LabExamType;
+  corrections?: Array<{
+    id: string;
+    reason: string;
+    previousResultNotes?: string | null;
+    previousResults?: unknown;
+    correctedByUserId?: string;
+    correctedBy?: { id: string; firstName?: string; lastName?: string } | null;
+    createdAt: string;
+  }>;
 }
 
 export interface LabServiceOrder {

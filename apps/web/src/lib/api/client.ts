@@ -656,6 +656,14 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(data),
       }),
+    correctResults: (id: string, itemId: string, data: unknown) =>
+      rawRequest<ApiResponse<unknown>>(
+        `/lab-orders/${id}/items/${itemId}/correct`,
+        {
+          method: 'POST',
+          body: JSON.stringify(data),
+        },
+      ),
     cancel: (id: string, reason: string) =>
       rawRequest<ApiResponse<unknown>>(`/lab-orders/${id}/cancel`, {
         method: 'POST',
@@ -879,6 +887,10 @@ export const api = {
     clinical: (start: string, end: string) =>
       rawRequest<ApiResponse<unknown[]>>(
         `/reports/clinical?start=${start}&end=${end}`,
+      ),
+    laboratory: (start: string, end: string) =>
+      rawRequest<ApiResponse<unknown>>(
+        `/reports/laboratory?start=${start}&end=${end}`,
       ),
   },
 };

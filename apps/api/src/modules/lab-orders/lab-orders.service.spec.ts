@@ -7,6 +7,7 @@ import { PrismaService } from '../../shared/prisma/prisma.service';
 import { AuditService } from '../../shared/audit/audit.service';
 import { DocumentSequenceService } from '../../shared/sequences/document-sequence.service';
 import { ServiceOrdersService } from '../service-orders/service-orders.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import {
   LabOrderSource,
   LabOrderStatus,
@@ -47,6 +48,9 @@ const mockSequences = {
 const mockServiceOrders = {
   createFromLabOrder: jest.fn().mockResolvedValue({ success: true }),
 };
+const mockNotifications = {
+  onLabOrderCompleted: jest.fn().mockResolvedValue(undefined),
+};
 
 const adminUser = {
   id: 'user-1',
@@ -78,6 +82,7 @@ describe('LabOrdersService', () => {
       mockAudit as unknown as AuditService,
       mockSequences as unknown as DocumentSequenceService,
       mockServiceOrders as unknown as ServiceOrdersService,
+      mockNotifications as unknown as NotificationsService,
     );
   });
 

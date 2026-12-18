@@ -79,6 +79,27 @@ export class ReportsController {
     return this.service.clinical(user.clinicId, new Date(start), new Date(end));
   }
 
+  @Get('laboratory')
+  @Roles(
+    Role.SUPER_ADMIN,
+    Role.ADMIN,
+    Role.ACCOUNTING,
+    Role.LAB,
+    Role.DOCTOR,
+  )
+  @RequirePermissions('reports:read')
+  laboratory(
+    @CurrentUser() user: AuthUser,
+    @Query('start') start?: string,
+    @Query('end') end?: string,
+  ) {
+    const endDate = end ? new Date(end) : new Date();
+    const startDate = start
+      ? new Date(start)
+      : new Date(endDate.getTime() - 30 * 24 * 60 * 60 * 1000);
+    return this.service.laboratory(user.clinicId, startDate, endDate, user);
+  }
+
   @Get('invoices')
   @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.ACCOUNTING)
   @RequirePermissions('reports:read')

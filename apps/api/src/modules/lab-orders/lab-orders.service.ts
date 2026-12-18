@@ -23,15 +23,18 @@ import { PrismaService } from '../../shared/prisma/prisma.service';
 import { AuditService } from '../../shared/audit/audit.service';
 import { DocumentSequenceService } from '../../shared/sequences/document-sequence.service';
 import { ServiceOrdersService } from '../service-orders/service-orders.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { generateServiceCode } from '../service-catalog/service-code';
 import type { AuthUser } from '../../shared/decorators/current-user.decorator';
 import {
   CancelLabOrderDto,
   CollectLabOrderDto,
+  CorrectLabItemResultsDto,
   CreateLabExamTypeDto,
   CreateLabOrderDto,
   DeliverLabOrderDto,
   LabOrderQueryDto,
+  LabResultInputDto,
   RecordLabResultsDto,
   UpdateLabExamTypeDto,
   ValidateLabOrderDto,
@@ -78,6 +81,12 @@ const ORDER_INCLUDE = {
       enteredBy: { select: { id: true, firstName: true, lastName: true } },
       validatedBy: { select: { id: true, firstName: true, lastName: true } },
       results: { orderBy: { createdAt: 'asc' as const } },
+      corrections: {
+        orderBy: { createdAt: 'desc' as const },
+        include: {
+          correctedBy: { select: { id: true, firstName: true, lastName: true } },
+        },
+      },
     },
   },
 } satisfies Prisma.LabOrderInclude;
@@ -153,6 +162,7 @@ export class LabOrdersService {
     private audit: AuditService,
     private sequences: DocumentSequenceService,
     private serviceOrders: ServiceOrdersService,
+    private notifications: NotificationsService,
   ) {}
 
   async list(clinicId: string, query: LabOrderQueryDto, user?: AuthUser) {
@@ -794,6 +804,7 @@ export class LabOrdersService {
       throw new BadRequestException('No hay exámenes para validar');
     }
 
+    let completed = false;
     await this.prisma.$transaction(async (tx) => {
       for (const item of targets) {
         if (item.status === LabOrderItemStatus.VALIDATED) continue;
@@ -839,6 +850,7 @@ export class LabOrdersService {
         allItems.every(
           (item) => item.status === LabOrderItemStatus.VALIDATED,
         );
+      completed = complete;
       await tx.labOrder.update({
         where: { id },
         data: complete
@@ -861,7 +873,218 @@ export class LabOrdersService {
       );
     });
 
+    if (completed) {
+      await this.notifications.onLabOrderCompleted(id);
+    }
+
     const updated = await this.loadOrder(clinicId, id);
+    return { success: true, data: this.sanitizeOrder(updated, user) };
+  }
+
+  private resolveResultInput(
+    analyte: {
+      id: string;
+      code: string;
+      name: string;
+      unit: string | null;
+      valueType: LabValueType;
+      options: Prisma.JsonValue;
+      referenceMin: unknown;
+      referenceMax: unknown;
+      referenceText: string | null;
+      criticalMin: unknown;
+      criticalMax: unknown;
+    },
+    input: LabResultInputDto,
+  ):
+    | {
+        analyteId: string;
+        analyteCode: string;
+        analyteName: string;
+        unit: string | null;
+        valueNumeric: number | null;
+        valueText: string | null;
+        flag: LabResultFlag | null;
+        referenceText: string | null;
+      }
+    | null {
+    let valueNumeric: number | null = null;
+    let valueText: string | null = null;
+
+    if (analyte.valueType === LabValueType.NUMBER) {
+      if (
+        input.valueNumeric === undefined ||
+        input.valueNumeric === null ||
+        Number.isNaN(input.valueNumeric)
+      ) {
+        const maybeText = input.valueText?.trim();
+        if (!maybeText) return null;
+        throw new BadRequestException(
+          `El resultado de ${analyte.name} debe ser numérico`,
+        );
+      }
+      valueNumeric = Number(input.valueNumeric);
+      if (!Number.isFinite(valueNumeric)) {
+        throw new BadRequestException(
+          `El resultado de ${analyte.name} debe ser numérico`,
+        );
+      }
+    } else {
+      const text = input.valueText?.trim();
+      if (!text) return null;
+      if (
+        analyte.valueType === LabValueType.SELECT &&
+        Array.isArray(analyte.options) &&
+        analyte.options.length > 0 &&
+        !analyte.options.includes(text)
+      ) {
+        throw new BadRequestException(
+          `Valor no permitido para ${analyte.name}`,
+        );
+      }
+      valueText = text;
+    }
+
+    const flag =
+      analyte.valueType === LabValueType.NUMBER && valueNumeric !== null
+        ? evaluateFlag(analyte, valueNumeric)
+        : null;
+    return {
+      analyteId: analyte.id,
+      analyteCode: analyte.code,
+      analyteName: analyte.name,
+      unit: analyte.unit,
+      valueNumeric,
+      valueText,
+      flag,
+      referenceText: referenceLabel(analyte),
+    };
+  }
+
+  async correctItemResults(
+    clinicId: string,
+    actorId: string,
+    orderId: string,
+    itemId: string,
+    dto: CorrectLabItemResultsDto,
+    user?: AuthUser,
+  ) {
+    const reason = dto.reason.trim();
+    if (!reason) {
+      throw new BadRequestException('El motivo de corrección es obligatorio');
+    }
+    const order = await this.prisma.labOrder.findFirst({
+      where: { id: orderId, clinicId },
+      include: {
+        items: {
+          where: { id: itemId },
+          include: {
+            examType: { include: { analytes: { orderBy: { sortOrder: 'asc' } } } },
+            results: true,
+          },
+        },
+      },
+    });
+    if (!order) throw new NotFoundException('Orden de laboratorio no encontrada');
+    const item = order.items[0];
+    if (!item) {
+      throw new NotFoundException('El examen no pertenece a esta orden');
+    }
+    if (item.status !== LabOrderItemStatus.VALIDATED) {
+      throw new BadRequestException(
+        'Solo se pueden corregir exámenes ya validados',
+      );
+    }
+
+    const inputByAnalyte = new Map(
+      dto.results.map((result) => [result.analyteId, result]),
+    );
+    const normalized = item.examType.analytes.map((analyte) => {
+      const input = inputByAnalyte.get(analyte.id);
+      if (!input) {
+        throw new BadRequestException(
+          `Falta el resultado de ${analyte.name} en la corrección`,
+        );
+      }
+      const resolved = this.resolveResultInput(analyte, input);
+      if (!resolved) {
+        throw new BadRequestException(
+          `Complete el resultado de ${analyte.name} en la corrección`,
+        );
+      }
+      return resolved;
+    });
+
+    const previousResults = item.results.map((result) => ({
+      analyteId: result.analyteId,
+      analyteCode: result.analyteCode,
+      analyteName: result.analyteName,
+      unit: result.unit,
+      valueNumeric: decimalToNumber(result.valueNumeric),
+      valueText: result.valueText,
+      flag: result.flag,
+      referenceText: result.referenceText,
+    }));
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.labOrderItemCorrection.create({
+        data: {
+          labOrderItemId: item.id,
+          reason,
+          previousResults: previousResults as Prisma.InputJsonValue,
+          previousResultNotes: item.resultNotes,
+          correctedByUserId: actorId,
+        },
+      });
+      for (const result of normalized) {
+        await tx.labResult.upsert({
+          where: {
+            labOrderItemId_analyteId: {
+              labOrderItemId: item.id,
+              analyteId: result.analyteId,
+            },
+          },
+          create: {
+            labOrderItemId: item.id,
+            ...result,
+          },
+          update: {
+            analyteCode: result.analyteCode,
+            analyteName: result.analyteName,
+            unit: result.unit,
+            valueNumeric: result.valueNumeric,
+            valueText: result.valueText,
+            flag: result.flag,
+            referenceText: result.referenceText,
+          },
+        });
+      }
+      await tx.labOrderItem.update({
+        where: { id: item.id },
+        data: {
+          resultNotes: dto.resultNotes?.trim() || null,
+          validatedAt: new Date(),
+          validatedByUserId: actorId,
+        },
+      });
+      await this.audit.log(
+        {
+          userId: actorId,
+          action: 'UPDATE',
+          entity: 'LabOrder',
+          entityId: orderId,
+          oldData: { itemId: item.id, results: previousResults },
+          newData: {
+            itemId: item.id,
+            correctionReason: reason,
+            results: normalized,
+          },
+        },
+        tx,
+      );
+    });
+
+    const updated = await this.loadOrder(clinicId, orderId);
     return { success: true, data: this.sanitizeOrder(updated, user) };
   }
 

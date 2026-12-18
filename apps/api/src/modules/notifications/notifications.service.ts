@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import {
   AppointmentStatus,
+  LabOrderSource,
   NotificationStatus,
   NotificationType,
   Prisma,
@@ -108,6 +109,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
           createdAt: true,
           patient: { select: { id: true, firstName: true, lastName: true } },
           appointment: { select: { id: true, dateTime: true, status: true } },
+          labOrder: { select: { id: true, orderNumber: true } },
         },
       }),
       this.prisma.notificationMessage.count({ where }),
@@ -232,6 +234,65 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  async onLabOrderCompleted(labOrderId: string) {
+    try {
+      const order = await this.prisma.labOrder.findFirst({
+        where: { id: labOrderId },
+        include: {
+          clinic: { select: { name: true } },
+          patient: { select: { firstName: true, lastName: true } },
+          doctor: { select: { email: true, firstName: true, lastName: true } },
+        },
+      });
+      if (
+        !order ||
+        order.source !== LabOrderSource.INTERNAL ||
+        !order.doctor?.email
+      ) {
+        return;
+      }
+
+      const webUrl = process.env.WEB_URL ?? 'http://localhost:3000';
+      const link = `${webUrl}/lab-orders/${order.id}`;
+      const patientName =
+        `${order.patient?.firstName ?? ''} ${order.patient?.lastName ?? ''}`.trim();
+      const subject = `Resultados de laboratorio disponibles · ${order.orderNumber}`;
+      const text = [
+        `Hola ${order.doctor.firstName ?? 'doctor'},`,
+        '',
+        `Los resultados de la orden ${order.orderNumber} del paciente ${patientName} ya están validados y disponibles en ${order.clinic.name}.`,
+        '',
+        `Puedes revisarlos en: ${link}`,
+        '',
+        'Por seguridad, este correo no incluye valores clínicos. Ingresa al sistema para ver el detalle.',
+      ].join('\n');
+      const html = `
+        <p>Hola ${order.doctor.firstName ?? 'doctor'},</p>
+        <p>Los resultados de la orden <strong>${order.orderNumber}</strong> del paciente <strong>${patientName}</strong> ya están validados y disponibles en ${order.clinic.name}.</p>
+        <p>Puedes revisarlos en: <a href="${link}">${link}</a></p>
+        <p>Por seguridad, este correo no incluye valores clínicos. Ingresa al sistema para ver el detalle.</p>
+      `;
+
+      await this.enqueue({
+        clinicId: order.clinicId,
+        patientId: order.patientId,
+        labOrderId: order.id,
+        type: NotificationType.LAB_RESULT_READY,
+        recipient: order.doctor.email,
+        subject,
+        bodyHtml: html,
+        bodyText: text,
+        scheduledAt: new Date(),
+        dedupeKey: `lab-order:${order.id}:result-ready`,
+      });
+    } catch (error) {
+      this.logger.error(
+        `No se pudo crear el aviso de resultados de laboratorio ${labOrderId}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
+  }
+
   private async cancelPendingForAppointment(appointmentId: string) {
     await this.prisma.notificationMessage.updateMany({
       where: {
@@ -298,6 +359,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     clinicId: string;
     patientId?: string;
     appointmentId?: string;
+    labOrderId?: string;
     type: NotificationType;
     recipient: string;
     subject: string;
@@ -312,6 +374,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
           clinicId: input.clinicId,
           patientId: input.patientId,
           appointmentId: input.appointmentId,
+          labOrderId: input.labOrderId,
           type: input.type,
           recipient: input.recipient,
           subject: input.subject,

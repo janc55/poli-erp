@@ -4,10 +4,11 @@ import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { formatCurrency } from '@/lib/format';
+import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
 import { FINANCIAL_ROLES, hasAnyRole } from '@/lib/roles';
 
-type Tab = 'operativo' | 'financiero' | 'clinico';
+type Tab = 'operativo' | 'financiero' | 'laboratorio' | 'clinico';
 type GroupBy = 'day' | 'week' | 'month';
 
 interface DashboardData {
@@ -77,13 +78,25 @@ function monthStartInput() {
 export default function ReportsPage() {
   const { user } = useAuth();
   const canSeeFinancial = hasAnyRole(user?.role, FINANCIAL_ROLES);
+  const canSeeLab = hasAnyRole(user?.role, [
+    'SUPER_ADMIN',
+    'ADMIN',
+    'ACCOUNTING',
+    'LAB',
+    'DOCTOR',
+  ]);
   const [tab, setTab] = useState<Tab>('operativo');
 
   useEffect(() => {
-    if (!canSeeFinancial && tab !== 'clinico') {
-      setTab('clinico');
+    const allowed: Tab[] = [
+      ...(canSeeFinancial ? (['operativo', 'financiero'] as Tab[]) : []),
+      ...(canSeeLab ? (['laboratorio'] as Tab[]) : []),
+      'clinico',
+    ];
+    if (!allowed.includes(tab)) {
+      setTab(canSeeLab ? 'laboratorio' : 'clinico');
     }
-  }, [canSeeFinancial, tab]);
+  }, [canSeeFinancial, canSeeLab, tab]);
 
   return (
     <div className="space-y-6">
@@ -107,6 +120,14 @@ export default function ReportsPage() {
             </TabButton>
           </>
         ) : null}
+        {canSeeLab ? (
+          <TabButton
+            active={tab === 'laboratorio'}
+            onClick={() => setTab('laboratorio')}
+          >
+            Laboratorio
+          </TabButton>
+        ) : null}
         <TabButton active={tab === 'clinico'} onClick={() => setTab('clinico')}>
           Clínico
         </TabButton>
@@ -114,6 +135,7 @@ export default function ReportsPage() {
 
       {canSeeFinancial && tab === 'operativo' && <OperativoTab />}
       {canSeeFinancial && tab === 'financiero' && <FinancieroTab />}
+      {canSeeLab && tab === 'laboratorio' && <LaboratorioTab />}
       {tab === 'clinico' && <ClinicoTab />}
     </div>
   );
@@ -633,6 +655,271 @@ function ClinicoTab() {
           </table>
         </div>
       </div>
+    </div>
+  );
+}
+
+interface LabReportData {
+  totalOrders: number;
+  totalExams: number;
+  validatedExams: number;
+  byStatus: {
+    requested: number;
+    inProgress: number;
+    completed: number;
+    cancelled: number;
+  };
+  bySource: Record<string, number>;
+  byPriority: Record<string, number>;
+  pendingAging: { lt2h: number; from2to6h: number; over6h: number };
+  avgTurnaroundHours: number | null;
+  financial: { billedAmount: number; collectedRevenue: number } | null;
+  byExam: Array<{
+    examTypeId: string;
+    code: string;
+    name: string;
+    count: number;
+    validated: number;
+  }>;
+}
+
+function LaboratorioTab() {
+  const [start, setStart] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 29);
+    return toDateInput(d);
+  });
+  const [end, setEnd] = useState(todayInput());
+  const [data, setData] = useState<LabReportData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  async function load(e?: FormEvent) {
+    e?.preventDefault();
+    setLoading(true);
+    setError(null);
+    try {
+      const endDate = new Date(`${end}T23:59:59`);
+      const startDate = new Date(`${start}T00:00:00`);
+      const response = await api.reports.laboratory(
+        startDate.toISOString(),
+        endDate.toISOString(),
+      );
+      setData((response.data ?? null) as LabReportData | null);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'No se pudo cargar el reporte',
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const statusRows = data
+    ? [
+        { label: 'Pendientes de muestra', value: data.byStatus.requested },
+        { label: 'En proceso', value: data.byStatus.inProgress },
+        { label: 'Completadas', value: data.byStatus.completed },
+        { label: 'Anuladas', value: data.byStatus.cancelled },
+      ]
+    : [];
+
+  const sourceLabels: Record<string, string> = {
+    INTERNAL: 'Orden interna',
+    EXTERNAL: 'Orden externa',
+    DIRECT: 'Solicitud directa',
+  };
+
+  return (
+    <div className="space-y-4">
+      <form
+        onSubmit={load}
+        className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4"
+      >
+        <label className="block">
+          <span className="mb-1 block text-xs font-medium text-slate-500">Desde</span>
+          <input
+            type="date"
+            value={start}
+            onChange={(event) => setStart(event.target.value)}
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-xs font-medium text-slate-500">Hasta</span>
+          <input
+            type="date"
+            value={end}
+            onChange={(event) => setEnd(event.target.value)}
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+        </label>
+        <Button type="submit" variant="secondary">
+          Consultar
+        </Button>
+      </form>
+
+      {error ? (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          {error}
+        </div>
+      ) : null}
+
+      {loading ? (
+        <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
+          Cargando reporte de laboratorio...
+        </div>
+      ) : !data ? (
+        <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
+          Sin datos para el rango seleccionado.
+        </div>
+      ) : (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <p className="text-sm text-slate-500">Órdenes</p>
+              <p className="mt-1 text-2xl font-bold text-slate-900">
+                {data.totalOrders}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <p className="text-sm text-slate-500">Exámenes</p>
+              <p className="mt-1 text-2xl font-bold text-slate-900">
+                {data.totalExams}
+              </p>
+              <p className="text-xs text-slate-500">
+                {data.validatedExams} validados
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <p className="text-sm text-slate-500">Pendientes</p>
+              <p className="mt-1 text-2xl font-bold text-amber-700">
+                {data.byStatus.requested + data.byStatus.inProgress}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <p className="text-sm text-slate-500">Tiempo promedio</p>
+              <p className="mt-1 text-2xl font-bold text-slate-900">
+                {data.avgTurnaroundHours !== null
+                  ? `${data.avgTurnaroundHours} h`
+                  : '—'}
+              </p>
+              <p className="text-xs text-slate-500">muestra → validación</p>
+            </div>
+          </div>
+
+          {data.financial ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-xl border border-slate-200 bg-white p-4">
+                <p className="text-sm text-slate-500">Facturado</p>
+                <p className="mt-1 text-2xl font-bold text-slate-900">
+                  {formatCurrency(data.financial.billedAmount)}
+                </p>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-white p-4">
+                <p className="text-sm text-slate-500">Cobrado</p>
+                <p className="mt-1 text-2xl font-bold text-emerald-700">
+                  {formatCurrency(data.financial.collectedRevenue)}
+                </p>
+              </div>
+            </div>
+          ) : null}
+
+          <div className="grid gap-4 lg:grid-cols-3">
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <h3 className="mb-3 text-sm font-semibold text-slate-900">Por estado</h3>
+              <dl className="space-y-2 text-sm">
+                {statusRows.map((row) => (
+                  <div key={row.label} className="flex justify-between">
+                    <dt className="text-slate-500">{row.label}</dt>
+                    <dd className="font-medium text-slate-900">{row.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <h3 className="mb-3 text-sm font-semibold text-slate-900">Por origen</h3>
+              <dl className="space-y-2 text-sm">
+                {Object.entries(data.bySource).map(([source, count]) => (
+                  <div key={source} className="flex justify-between">
+                    <dt className="text-slate-500">
+                      {sourceLabels[source] ?? source}
+                    </dt>
+                    <dd className="font-medium text-slate-900">{count}</dd>
+                  </div>
+                ))}
+                <div className="flex justify-between border-t border-slate-100 pt-2">
+                  <dt className="text-slate-500">Urgentes</dt>
+                  <dd className="font-medium text-red-700">
+                    {data.byPriority.URGENT ?? 0}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <h3 className="mb-3 text-sm font-semibold text-slate-900">
+                Antigüedad de pendientes
+              </h3>
+              <dl className="space-y-2 text-sm">
+                <div className="flex justify-between">
+                  <dt className="text-slate-500">Menos de 2 h</dt>
+                  <dd className="font-medium text-slate-900">
+                    {data.pendingAging.lt2h}
+                  </dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-slate-500">2 a 6 h</dt>
+                  <dd className="font-medium text-amber-700">
+                    {data.pendingAging.from2to6h}
+                  </dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-slate-500">Más de 6 h</dt>
+                  <dd className="font-medium text-red-700">
+                    {data.pendingAging.over6h}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+            <table className="w-full min-w-[560px] text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-4 py-3">Código</th>
+                  <th className="px-4 py-3">Examen</th>
+                  <th className="px-4 py-3 text-right">Solicitados</th>
+                  <th className="px-4 py-3 text-right">Validados</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-slate-700">
+                {data.byExam.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="px-4 py-8 text-center text-slate-400">
+                      Sin exámenes en el rango.
+                    </td>
+                  </tr>
+                ) : (
+                  data.byExam.map((exam) => (
+                    <tr key={exam.examTypeId}>
+                      <td className="px-4 py-3 font-mono text-xs">{exam.code}</td>
+                      <td className="px-4 py-3">{exam.name}</td>
+                      <td className="px-4 py-3 text-right">{exam.count}</td>
+                      <td className="px-4 py-3 text-right">{exam.validated}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
     </div>
   );
 }

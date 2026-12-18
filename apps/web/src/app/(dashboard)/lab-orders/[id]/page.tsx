@@ -106,6 +106,8 @@ export default function LabOrderDetailPage() {
   const [authorizationReason, setAuthorizationReason] = useState('');
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
+  const [correctingItemId, setCorrectingItemId] = useState<string | null>(null);
+  const [correctionReason, setCorrectionReason] = useState('');
 
   const applyOrder = useCallback((next: LabOrder) => {
     setOrder(next);
@@ -208,29 +210,33 @@ export default function LabOrderDetailPage() {
     }));
   }
 
+  function buildResultInputs(item: LabOrderItem) {
+    const draft = drafts[item.id] ?? emptyDraft();
+    const analytes = item.examType?.analytes ?? [];
+    return analytes.map((analyte) => {
+      const raw = (draft.values[analyte.id] ?? '').trim();
+      if (analyte.valueType === 'NUMBER') {
+        return {
+          analyteId: analyte.id,
+          valueNumeric: raw === '' ? undefined : Number(raw),
+        };
+      }
+      return { analyteId: analyte.id, valueText: raw };
+    });
+  }
+
   async function saveItemResults(item: LabOrderItem) {
     if (!order) return;
     setActionLoading(true);
     setError('');
     try {
       const draft = drafts[item.id] ?? emptyDraft();
-      const analytes = item.examType?.analytes ?? [];
-      const results = analytes.map((analyte) => {
-        const raw = (draft.values[analyte.id] ?? '').trim();
-        if (analyte.valueType === 'NUMBER') {
-          return {
-            analyteId: analyte.id,
-            valueNumeric: raw === '' ? undefined : Number(raw),
-          };
-        }
-        return { analyteId: analyte.id, valueText: raw };
-      });
       const response = await api.lab.recordResults(order.id, {
         items: [
           {
             labOrderItemId: item.id,
             resultNotes: draft.notes.trim() || undefined,
-            results,
+            results: buildResultInputs(item),
           },
         ],
       });
@@ -238,6 +244,33 @@ export default function LabOrderDetailPage() {
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'No se pudieron guardar los resultados',
+      );
+    } finally {
+      setActionLoading(false);
+    }
+  }
+
+  async function saveCorrection(item: LabOrderItem) {
+    if (!order) return;
+    if (!correctionReason.trim()) {
+      setError('Indique el motivo de la corrección');
+      return;
+    }
+    setActionLoading(true);
+    setError('');
+    try {
+      const draft = drafts[item.id] ?? emptyDraft();
+      const response = await api.lab.correctResults(order.id, item.id, {
+        reason: correctionReason.trim(),
+        resultNotes: draft.notes.trim() || undefined,
+        results: buildResultInputs(item),
+      });
+      applyOrder(response.data as unknown as LabOrder);
+      setCorrectingItemId(null);
+      setCorrectionReason('');
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'No se pudo corregir el resultado',
       );
     } finally {
       setActionLoading(false);
@@ -577,10 +610,12 @@ export default function LabOrderDetailPage() {
         {order.items.map((item) => {
           const analytes: LabAnalyte[] = item.examType?.analytes ?? [];
           const draft = drafts[item.id] ?? emptyDraft();
+          const isCorrecting = canProcess && correctingItemId === item.id;
           const editable =
-            canProcess &&
-            order.status === 'IN_PROGRESS' &&
-            item.status !== 'VALIDATED';
+            isCorrecting ||
+            (canProcess &&
+              order.status === 'IN_PROGRESS' &&
+              item.status !== 'VALIDATED');
           const resultByAnalyte = new Map(
             (item.results ?? []).map((result) => [result.analyteId, result]),
           );
@@ -610,7 +645,29 @@ export default function LabOrderDetailPage() {
                     {Number(item.unitPrice).toFixed(2)}
                   </p>
                 </div>
-                {editable ? (
+                {isCorrecting ? (
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      disabled={actionLoading}
+                      onClick={() => void saveCorrection(item)}
+                    >
+                      <Save className="h-3.5 w-3.5" /> Guardar corrección
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={actionLoading}
+                      onClick={() => {
+                        setCorrectingItemId(null);
+                        setCorrectionReason('');
+                        applyOrder(order);
+                      }}
+                    >
+                      Cancelar
+                    </Button>
+                  </div>
+                ) : editable ? (
                   <div className="flex flex-wrap gap-2">
                     <Button
                       variant="secondary"
@@ -630,6 +687,18 @@ export default function LabOrderDetailPage() {
                       </Button>
                     ) : null}
                   </div>
+                ) : canProcess && item.status === 'VALIDATED' ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={actionLoading}
+                    onClick={() => {
+                      setCorrectingItemId(item.id);
+                      setCorrectionReason('');
+                    }}
+                  >
+                    Corregir resultados
+                  </Button>
                 ) : null}
               </div>
 
@@ -766,24 +835,64 @@ export default function LabOrderDetailPage() {
               )}
 
               {editable ? (
-                <div className="mt-3">
-                  <label className="mb-1 block text-xs font-medium text-slate-500">
-                    Observaciones del examen
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={draft.notes}
-                    onChange={(event) =>
-                      updateDraftNotes(item.id, event.target.value)
-                    }
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
+                <div className="mt-3 space-y-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-500">
+                      Observaciones del examen
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={draft.notes}
+                      onChange={(event) =>
+                        updateDraftNotes(item.id, event.target.value)
+                      }
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+                  {isCorrecting ? (
+                    <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
+                      <label className="mb-1 block text-xs font-medium text-amber-800">
+                        Motivo de la corrección *
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={correctionReason}
+                        onChange={(event) =>
+                          setCorrectionReason(event.target.value)
+                        }
+                        className="w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm"
+                        placeholder="Ej. valor mal transcrito, repetición de muestra..."
+                      />
+                    </div>
+                  ) : null}
                 </div>
               ) : item.resultNotes ? (
                 <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
                   <span className="font-medium">Observaciones:</span>{' '}
                   {item.resultNotes}
                 </p>
+              ) : null}
+
+              {canViewClinical && (item.corrections?.length ?? 0) > 0 ? (
+                <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50/60 p-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">
+                    Historial de correcciones
+                  </p>
+                  <ul className="mt-2 space-y-2">
+                    {item.corrections?.map((correction) => (
+                      <li key={correction.id} className="text-xs text-amber-900">
+                        <span className="font-medium">
+                          {formatDate(correction.createdAt, true)}
+                        </span>
+                        {correction.correctedBy
+                          ? ` · ${fullName(correction.correctedBy)}`
+                          : ''}
+                        {' · '}
+                        {correction.reason}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               ) : null}
 
               {!canViewClinical ? (
