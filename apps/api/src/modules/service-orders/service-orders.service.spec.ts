@@ -118,18 +118,24 @@ describe('ServiceOrdersService', () => {
       items: [
         {
           examTypeId: 'exam-1',
+          examName: 'Hemograma completo',
+          unitPrice: new Prisma.Decimal(120),
           examType: {
             id: 'exam-1',
             name: 'Hemograma completo',
             price: new Prisma.Decimal(120),
+            serviceCatalogItemId: 'catalog-lab-1',
           },
         },
         {
           examTypeId: 'exam-2',
+          examName: 'Glucosa',
+          unitPrice: new Prisma.Decimal(80),
           examType: {
             id: 'exam-2',
             name: 'Glucosa',
             price: new Prisma.Decimal(80),
+            serviceCatalogItemId: 'catalog-lab-2',
           },
         },
       ],

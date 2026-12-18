@@ -288,7 +288,7 @@ export class ServiceOrdersService {
     dto: OriginServiceOrderDto = {},
   ) {
     const labOrder = await this.prisma.labOrder.findFirst({
-      where: { id: labOrderId, medicalRecord: { clinicId } },
+      where: { id: labOrderId, clinicId },
       include: {
         patient: true,
         items: { include: { examType: true } },
@@ -305,12 +305,12 @@ export class ServiceOrdersService {
     }
 
     const items: ResolvedItem[] = labOrder.items.map((item) => {
-      const unitPrice = money(decimal(item.examType.price));
+      const unitPrice = money(decimal(item.unitPrice));
       return {
-        serviceCatalogItemId: null,
+        serviceCatalogItemId: item.examType.serviceCatalogItemId ?? null,
         productId: null,
         labExamTypeId: item.examTypeId,
-        description: item.examType.name,
+        description: item.examName || item.examType.name,
         quantity: 1,
         unitPrice,
         discount: decimal(0),
@@ -721,7 +721,7 @@ export class ServiceOrdersService {
       const labOrder = await this.prisma.labOrder.findFirst({
         where: {
           id: links.labOrderId,
-          medicalRecord: { clinicId },
+          clinicId,
           patientId,
         },
         select: { id: true },

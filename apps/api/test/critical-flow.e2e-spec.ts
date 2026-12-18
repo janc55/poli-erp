@@ -72,6 +72,7 @@ describe('Flujo crítico E2E', () => {
         created.medicalRecordId,
         created.prescriptionId,
         created.labOrderId,
+        created.labExamTypeId,
         created.serviceOrderId,
         created.receiptId,
         created.cashSessionId,
@@ -112,6 +113,9 @@ describe('Flujo crítico E2E', () => {
         });
       }
       if (created.labOrderId) {
+        await prisma.serviceOrder.deleteMany({
+          where: { labOrderId: created.labOrderId },
+        });
         await prisma.labOrder.deleteMany({ where: { id: created.labOrderId } });
       }
       if (created.prescriptionId) {
@@ -290,15 +294,28 @@ describe('Flujo crítico E2E', () => {
       .expect(201);
     created.prescriptionId = prescription.body.data.id;
 
-    const examType = await prisma.labExamType.upsert({
-      where: { code: `E2E-F13-${stamp}` },
-      update: {},
-      create: {
+    const examType = await prisma.labExamType.create({
+      data: {
+        clinicId: patient.body.data.clinicId,
         code: `E2E-F13-${stamp}`,
         name: 'Hemograma E2E F13',
         category: 'Laboratorio',
         price: 100,
+        requiresMedicalOrder: false,
+        analytes: {
+          create: [
+            {
+              code: 'HGB',
+              name: 'Hemoglobina',
+              unit: 'g/dL',
+              valueType: 'NUMBER',
+              referenceMin: 12,
+              referenceMax: 17,
+            },
+          ],
+        },
       },
+      include: { analytes: true },
     });
     created.labExamTypeId = examType.id;
 
@@ -306,6 +323,7 @@ describe('Flujo crítico E2E', () => {
       .post('/api/lab-orders')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
+        source: 'INTERNAL',
         medicalRecordId: created.medicalRecordId,
         notes: 'E2E F13',
         items: [{ examTypeId: created.labExamTypeId }],
@@ -313,16 +331,34 @@ describe('Flujo crítico E2E', () => {
       .expect(201);
     created.labOrderId = labOrder.body.data.id;
 
+    await request(app.getHttpServer())
+      .post(`/api/lab-orders/${created.labOrderId}/collect`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        notes: 'E2E',
+        authorizeUnpaid: true,
+        authorizationReason: 'Flujo E2E',
+      })
+      .expect(201);
+
     const results = await request(app.getHttpServer())
       .post(`/api/lab-orders/${created.labOrderId}/results`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
-        items: [{ labOrderItemId: labOrder.body.data.items[0].id, result: { hemoglobin: 14.5 } }],
+        items: [
+          {
+            labOrderItemId: labOrder.body.data.items[0].id,
+            results: [
+              {
+                analyteId: examType.analytes[0].id,
+                valueNumeric: 14.5,
+              },
+            ],
+          },
+        ],
       })
       .expect(201);
-    expect(['IN_PROGRESS', 'COMPLETED']).toContain(
-      results.body.data.status,
-    );
+    expect(results.body.data.status).toBe('IN_PROGRESS');
 
     const completed = await request(app.getHttpServer())
       .post(`/api/queue/${created.queueEntryId}/complete`)

@@ -245,6 +245,12 @@ const ACTION_DEFS: Record<
     description: 'Asientos y estados financieros',
     icon: Wallet,
   },
+  laboratory: {
+    href: '/lab-orders',
+    label: 'Laboratorio',
+    description: 'Órdenes, muestras y resultados',
+    icon: FlaskConical,
+  },
 };
 
 const ACTION_KEYS_BY_ROLE: Record<string, string[]> = {
@@ -252,30 +258,30 @@ const ACTION_KEYS_BY_ROLE: Record<string, string[]> = {
     'newAppointment',
     'newPatient',
     'queue',
+    'laboratory',
     'serviceOrders',
     'cash',
-    'reports',
   ],
   ADMIN: [
     'newAppointment',
     'newPatient',
     'queue',
+    'laboratory',
     'serviceOrders',
     'cash',
-    'reports',
   ],
   RECEPTION: [
     'newAppointment',
     'newPatient',
     'queue',
+    'laboratory',
     'serviceOrders',
-    'receipts',
     'cash',
   ],
-  DOCTOR: ['appointments', 'medicalRecords', 'patients', 'reports'],
+  DOCTOR: ['appointments', 'medicalRecords', 'laboratory', 'reports'],
   NURSE: ['newPatient', 'appointments', 'queue', 'medicalRecords', 'inventory'],
-  ACCOUNTING: ['serviceOrders', 'receipts', 'cash', 'reports', 'accounting'],
-  LAB: ['medicalRecords', 'reports', 'patients'],
+  ACCOUNTING: ['laboratory', 'serviceOrders', 'receipts', 'reports', 'accounting'],
+  LAB: ['laboratory', 'medicalRecords', 'reports', 'patients'],
   PHARMACY: ['inventory', 'patients'],
 };
 

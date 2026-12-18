@@ -6,12 +6,14 @@ import { useAuth } from '@/hooks/useAuth';
 import { SpecialtiesTab } from '@/components/admin/specialties-tab';
 import { RoomsTab } from '@/components/admin/rooms-tab';
 import { ServicesTab } from '@/components/admin/services-tab';
+import { LabExamsTab } from '@/components/admin/lab-exams-tab';
 import { RolesTab } from '@/components/admin/roles-tab';
 
 const TABS = [
   { key: 'specialties', label: 'Especialidades' },
   { key: 'rooms', label: 'Consultorios' },
   { key: 'services', label: 'Servicios' },
+  { key: 'lab', label: 'Exámenes de laboratorio' },
   { key: 'roles', label: 'Roles y permisos' },
 ];
 
@@ -50,6 +52,7 @@ export default function AdminPage() {
       {tab === 'specialties' ? <SpecialtiesTab /> : null}
       {tab === 'rooms' ? <RoomsTab /> : null}
       {tab === 'services' ? <ServicesTab /> : null}
+      {tab === 'lab' ? <LabExamsTab /> : null}
       {tab === 'roles' ? <RolesTab canEdit={user.role === 'SUPER_ADMIN'} /> : null}
     </div>
   );

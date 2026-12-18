@@ -77,10 +77,11 @@ export class ReportsService {
       }),
       this.prisma.labOrder.count({
         where: {
+          clinicId,
+          ...(doctorId && { doctorId }),
           status: {
             in: [LabOrderStatus.REQUESTED, LabOrderStatus.IN_PROGRESS],
           },
-          medicalRecord: { clinicId, ...(doctorId && { doctorId }) },
         },
       }),
       doctorId

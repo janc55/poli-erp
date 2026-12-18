@@ -1,14 +1,34 @@
-﻿import { Body, Controller, Get, Param, Post, Res } from '@nestjs/common';
+﻿import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Put,
+  Query,
+  Res,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { LabOrdersService } from './lab-orders.service';
 import {
+  CancelLabOrderDto,
+  CollectLabOrderDto,
+  CreateLabExamTypeDto,
   CreateLabOrderDto,
-  RecordResultDto,
+  DeliverLabOrderDto,
+  LabOrderQueryDto,
+  RecordLabResultsDto,
+  UpdateLabExamTypeDto,
+  ValidateLabOrderDto,
 } from './dto/lab-order.dto';
 import { PdfService } from '../../shared/pdf/pdf.service';
 import { sendPdf } from '../../shared/pdf/send-pdf';
-import { CurrentUser, AuthUser } from '../../shared/decorators/current-user.decorator';
+import {
+  CurrentUser,
+  AuthUser,
+} from '../../shared/decorators/current-user.decorator';
 import { RequirePermissions } from '../../shared/decorators/auth.decorators';
 
 @ApiTags('lab-orders')
@@ -21,31 +41,38 @@ export class LabOrdersController {
   ) {}
 
   @Get()
-  @RequirePermissions('medical-records:read')
-  list(@CurrentUser() user: AuthUser) {
-    return this.service.list(user.clinicId);
+  @RequirePermissions('laboratory:read')
+  list(@CurrentUser() user: AuthUser, @Query() query: LabOrderQueryDto) {
+    return this.service.list(user.clinicId, query, user);
   }
 
   @Get('pending')
-  @RequirePermissions('medical-records:read')
+  @RequirePermissions('laboratory:read')
   pending(@CurrentUser() user: AuthUser) {
-    return this.service.pending(user.clinicId);
+    return this.service.pending(user.clinicId, user);
   }
 
   @Get('exam-types')
-  @RequirePermissions('medical-records:read')
-  examTypes() {
-    return this.service.examTypes();
+  @RequirePermissions('laboratory:read')
+  examTypes(
+    @CurrentUser() user: AuthUser,
+    @Query('includeInactive') includeInactive?: string,
+  ) {
+    const canSeeInactive = ['SUPER_ADMIN', 'ADMIN'].includes(user.role);
+    return this.service.examTypes(
+      user.clinicId,
+      includeInactive === 'true' && canSeeInactive,
+    );
   }
 
   @Get(':id')
-  @RequirePermissions('medical-records:read')
+  @RequirePermissions('laboratory:read')
   findOne(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.service.findOne(user.clinicId, id);
+    return this.service.findOne(user.clinicId, id, user);
   }
 
   @Get(':id/pdf')
-  @RequirePermissions('medical-records:read')
+  @RequirePermissions('laboratory:read')
   async downloadPdf(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
@@ -56,18 +83,95 @@ export class LabOrdersController {
   }
 
   @Post()
-  @RequirePermissions('medical-records:write')
+  @RequirePermissions('laboratory:request')
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateLabOrderDto) {
-    return this.service.create(user.clinicId, user.id, dto);
+    return this.service.create(user.clinicId, user.id, dto, user);
+  }
+
+  @Post(':id/collect')
+  @RequirePermissions('laboratory:collect')
+  collect(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: CollectLabOrderDto,
+  ) {
+    return this.service.collect(user.clinicId, user.id, id, dto, user);
   }
 
   @Post(':id/results')
-  @RequirePermissions('medical-records:write')
+  @RequirePermissions('laboratory:process')
   recordResults(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
-    @Body() dto: RecordResultDto,
+    @Body() dto: RecordLabResultsDto,
   ) {
-    return this.service.recordResults(user.clinicId, user.id, id, dto);
+    return this.service.recordResults(user.clinicId, user.id, id, dto, user);
+  }
+
+  @Post(':id/validate')
+  @RequirePermissions('laboratory:validate')
+  validate(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: ValidateLabOrderDto,
+  ) {
+    return this.service.validate(user.clinicId, user.id, id, dto, user);
+  }
+
+  @Post(':id/cancel')
+  @RequirePermissions('laboratory:cancel')
+  cancel(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: CancelLabOrderDto,
+  ) {
+    return this.service.cancel(user.clinicId, user.id, id, dto, user);
+  }
+
+  @Post(':id/deliver')
+  @RequirePermissions('laboratory:deliver')
+  deliver(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: DeliverLabOrderDto,
+  ) {
+    return this.service.deliver(user.clinicId, user.id, id, dto, user);
+  }
+
+  @Post('exam-types')
+  @RequirePermissions('laboratory:manage')
+  createExamType(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: CreateLabExamTypeDto,
+  ) {
+    return this.service.createExamType(user.clinicId, user.id, dto);
+  }
+
+  @Put('exam-types/:id')
+  @RequirePermissions('laboratory:manage')
+  updateExamType(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: UpdateLabExamTypeDto,
+  ) {
+    return this.service.updateExamType(user.clinicId, user.id, id, dto);
+  }
+
+  @Patch('exam-types/:id/deactivate')
+  @RequirePermissions('laboratory:manage')
+  deactivateExamType(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+  ) {
+    return this.service.setExamTypeActive(user.clinicId, user.id, id, false);
+  }
+
+  @Patch('exam-types/:id/activate')
+  @RequirePermissions('laboratory:manage')
+  activateExamType(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+  ) {
+    return this.service.setExamTypeActive(user.clinicId, user.id, id, true);
   }
 }

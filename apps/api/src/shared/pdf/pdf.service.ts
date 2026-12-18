@@ -108,7 +108,11 @@ const STATUS_LABELS: Record<string, string> = {
   DISPENSED: 'Dispensada',
   EXPIRED: 'Expirada',
   REQUESTED: 'Solicitada',
+  IN_PROGRESS: 'En proceso',
   COMPLETED: 'Completada',
+  PENDING: 'Pendiente',
+  ENTERED: 'Ingresado',
+  VALIDATED: 'Validado',
 };
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -1057,54 +1061,166 @@ export class PdfService {
 
   async labOrderPdf(clinicId: string, id: string): Promise<Buffer> {
     const labOrder = await this.prisma.labOrder.findFirst({
-      where: { id, medicalRecord: { clinicId } },
+      where: { id, clinicId },
       include: {
+        clinic: true,
         patient: true,
         doctor: { include: { profile: true } },
-        medicalRecord: { include: { clinic: true } },
-        items: { include: { examType: true } },
+        requestedBy: { select: { firstName: true, lastName: true } },
+        collectedBy: { select: { firstName: true, lastName: true } },
+        validatedBy: { select: { firstName: true, lastName: true } },
+        deliveredBy: { select: { firstName: true, lastName: true } },
+        items: {
+          orderBy: { createdAt: 'asc' },
+          include: {
+            examType: {
+              include: { analytes: { orderBy: { sortOrder: 'asc' } } },
+            },
+            results: true,
+          },
+        },
       },
     });
     if (!labOrder) throw new NotFoundException('Orden de laboratorio no encontrada');
 
-    const clinic = labOrder.medicalRecord.clinic;
+    const clinic = labOrder.clinic;
     const qr = await this.qr(`${this.webUrl()}/lab-orders/${labOrder.id}`);
+    const sourceLabel: Record<string, string> = {
+      INTERNAL: 'Orden interna',
+      EXTERNAL: 'Orden externa',
+      DIRECT: 'Solicitud directa',
+    };
+    const priorityLabel: Record<string, string> = {
+      ROUTINE: 'Rutina',
+      URGENT: 'Urgente',
+    };
+    const flagLabel: Record<string, string> = {
+      NORMAL: 'Normal',
+      LOW: 'Bajo',
+      HIGH: 'Alto',
+      CRITICAL_LOW: 'Crítico bajo',
+      CRITICAL_HIGH: 'Crítico alto',
+      ABNORMAL: 'Anormal',
+    };
+    const fullName = (user?: { firstName?: string; lastName?: string } | null) =>
+      user ? `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() : '';
 
     return this.render(
       {
         clinic,
         format: 'halfLetter',
         title: 'ORDEN Y RESULTADOS DE LABORATORIO',
-        subtitle: statusLabel(labOrder.status),
+        subtitle: `${labOrder.orderNumber} · ${statusLabel(labOrder.status)}`,
       },
       async (doc) => {
         this.patientBlock(doc, labOrder.patient);
-        this.doctorBlock(doc, labOrder.doctor, clinic);
-        this.kv(doc, 'Fecha', this.date(labOrder.createdAt, clinic));
-        if (labOrder.notes) this.kv(doc, 'Notas', labOrder.notes);
+        if (labOrder.doctor) {
+          this.doctorBlock(doc, labOrder.doctor, clinic);
+        } else if (labOrder.externalDoctorName || labOrder.externalClinicName) {
+          this.kv(
+            doc,
+            'Médico / procedencia',
+            [labOrder.externalDoctorName, labOrder.externalClinicName]
+              .filter(Boolean)
+              .join(' · '),
+          );
+        } else {
+          this.kv(doc, 'Solicitud', 'Paciente directo');
+        }
+        this.kv(
+          doc,
+          'Origen y prioridad',
+          `${sourceLabel[labOrder.source] ?? labOrder.source} · ${
+            priorityLabel[labOrder.priority] ?? labOrder.priority
+          }`,
+        );
+        this.kv(doc, 'Fecha de solicitud', this.date(labOrder.createdAt, clinic));
+        if (labOrder.externalOrderReference) {
+          this.kv(doc, 'Referencia externa', labOrder.externalOrderReference);
+        }
+        if (labOrder.collectedAt) {
+          this.kv(
+            doc,
+            'Muestra tomada',
+            `${this.date(labOrder.collectedAt, clinic)}${
+              labOrder.collectedBy ? ` · ${fullName(labOrder.collectedBy)}` : ''
+            }`,
+          );
+        }
+        if (labOrder.validatedAt) {
+          this.kv(
+            doc,
+            'Resultados validados',
+            `${this.date(labOrder.validatedAt, clinic)}${
+              labOrder.validatedBy ? ` · ${fullName(labOrder.validatedBy)}` : ''
+            }`,
+          );
+        }
+        if (labOrder.notes) this.kv(doc, 'Notas clínicas', labOrder.notes);
+        if (labOrder.collectionNotes) {
+          this.kv(doc, 'Observaciones de muestra', labOrder.collectionNotes);
+        }
 
-        this.sectionTitle(doc, 'Exámenes');
-        this.tableHeader(doc, [
-          { label: 'Examen', width: 0.4 },
-          { label: 'Resultado', width: 0.42 },
-          { label: 'Validado', width: 0.18 },
-        ]);
         for (const item of labOrder.items) {
-          this.tableRow(doc, [
-            { text: item.examType.name, width: 0.4 },
-            {
-              text: item.result ? this.jsonSummary(item.result) : 'Pendiente',
-              width: 0.42,
-            },
-            {
-              text: item.completedAt
-                ? this.date(item.completedAt, clinic)
-                : '—',
-              width: 0.18,
-            },
-          ]);
+          this.sectionTitle(
+            doc,
+            `${item.examName} (${statusLabel(item.status)})`,
+          );
+          if (item.sampleType) {
+            doc
+              .font('Helvetica')
+              .fontSize(7.8)
+              .fillColor(COLORS.muted)
+              .text(`Muestra: ${item.sampleType}`);
+          }
+          const resultByAnalyte = new Map(
+            item.results.map((result) => [result.analyteId, result]),
+          );
+          if (item.examType.analytes.length > 0) {
+            this.tableHeader(doc, [
+              { label: 'Analito', width: 0.32 },
+              { label: 'Resultado', width: 0.18 },
+              { label: 'Unidad', width: 0.13 },
+              { label: 'Referencia', width: 0.24 },
+              { label: 'Estado', width: 0.13 },
+            ]);
+            for (const analyte of item.examType.analytes) {
+              const result = resultByAnalyte.get(analyte.id);
+              const value =
+                result?.valueText ??
+                (result?.valueNumeric !== null &&
+                result?.valueNumeric !== undefined
+                  ? String(result.valueNumeric)
+                  : 'Pendiente');
+              this.tableRow(doc, [
+                { text: analyte.name, width: 0.32 },
+                { text: value, width: 0.18 },
+                { text: result?.unit ?? analyte.unit ?? '—', width: 0.13 },
+                {
+                  text:
+                    result?.referenceText ??
+                    analyte.referenceText ??
+                    '—',
+                  width: 0.24,
+                },
+                {
+                  text: result?.flag ? flagLabel[result.flag] ?? result.flag : '—',
+                  width: 0.13,
+                },
+              ]);
+            }
+          } else {
+            const result = item.results[0];
+            this.kv(
+              doc,
+              'Resultado',
+              result?.valueText ??
+                (result?.valueNumeric ? String(result.valueNumeric) : 'Pendiente'),
+            );
+          }
           if (item.resultNotes) {
             doc
+              .font('Helvetica')
               .fontSize(8)
               .fillColor(COLORS.muted)
               .text(`Observaciones: ${item.resultNotes}`, { indent: 4 });
@@ -1112,7 +1228,12 @@ export class PdfService {
         }
 
         this.spacer(doc, 24);
-        this.signatureLines(doc, ['Responsable de laboratorio']);
+        this.signatureLines(
+          doc,
+          labOrder.doctor
+            ? ['Médico solicitante', 'Responsable de laboratorio']
+            : ['Responsable de laboratorio'],
+        );
         await this.drawQr(doc, qr, 'Verificación');
       },
     );

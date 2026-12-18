@@ -1,4 +1,5 @@
 import {
+  LabValueType,
   PermissionAction,
   PrismaClient,
   ProductCategory,
@@ -195,6 +196,44 @@ const PERMISSIONS: {
     module: 'accounting',
     action: PermissionAction.EXPORT,
   },
+
+  // Laboratorio
+  { code: 'laboratory:read', module: 'laboratory', action: PermissionAction.READ },
+  {
+    code: 'laboratory:request',
+    module: 'laboratory',
+    action: PermissionAction.WRITE,
+  },
+  {
+    code: 'laboratory:collect',
+    module: 'laboratory',
+    action: PermissionAction.WRITE,
+  },
+  {
+    code: 'laboratory:process',
+    module: 'laboratory',
+    action: PermissionAction.WRITE,
+  },
+  {
+    code: 'laboratory:validate',
+    module: 'laboratory',
+    action: PermissionAction.WRITE,
+  },
+  {
+    code: 'laboratory:manage',
+    module: 'laboratory',
+    action: PermissionAction.WRITE,
+  },
+  {
+    code: 'laboratory:cancel',
+    module: 'laboratory',
+    action: PermissionAction.DELETE,
+  },
+  {
+    code: 'laboratory:deliver',
+    module: 'laboratory',
+    action: PermissionAction.WRITE,
+  },
 ];
 
 const ROLE_PERMISSIONS: Record<Role, string[]> = {
@@ -214,6 +253,8 @@ const ROLE_PERMISSIONS: Record<Role, string[]> = {
     'rooms:read',
     'service-orders:read',
     'receipts:read',
+    'laboratory:read',
+    'laboratory:request',
   ],
   NURSE: [
     'patients:read',
@@ -231,6 +272,7 @@ const ROLE_PERMISSIONS: Record<Role, string[]> = {
     'specialties:read',
     'rooms:read',
     'service-orders:read',
+    'laboratory:read',
   ],
   RECEPTION: [
     'patients:read',
@@ -254,6 +296,9 @@ const ROLE_PERMISSIONS: Record<Role, string[]> = {
     'specialties:read',
     'rooms:read',
     'clinic:read',
+    'laboratory:read',
+    'laboratory:request',
+    'laboratory:deliver',
   ],
   ACCOUNTING: [
     'billing:read',
@@ -274,6 +319,7 @@ const ROLE_PERMISSIONS: Record<Role, string[]> = {
     'accounting:export',
     'clinic:read',
     'audit:read',
+    'laboratory:read',
   ],
   PHARMACY: [
     'inventory:read',
@@ -293,6 +339,12 @@ const ROLE_PERMISSIONS: Record<Role, string[]> = {
     'reports:read',
     'service-orders:read',
     'receipts:read',
+    'laboratory:read',
+    'laboratory:collect',
+    'laboratory:process',
+    'laboratory:validate',
+    'laboratory:cancel',
+    'laboratory:deliver',
   ],
   PATIENT: [],
 };
@@ -573,6 +625,173 @@ async function main() {
       for (const s of services) {
         await prisma.serviceCatalogItem.create({
           data: { clinicId: clinic.id, ...s },
+        });
+      }
+    }
+  }
+
+  // ─── Datos demo: catálogo de laboratorio ──────────────
+  if (seedDemoData) {
+    const existingLabExams = await prisma.labExamType.count({
+      where: { clinicId: clinic.id },
+    });
+    if (existingLabExams === 0) {
+      const labExams = [
+        {
+          code: 'EXA-H7K2M9',
+          serviceCode: 'LAB-H7K2M9',
+          name: 'Hemograma completo',
+          category: 'Hematología',
+          sampleType: 'SANGRE_ENTERA',
+          method: 'Automatizado',
+          price: 80,
+          turnaroundHours: 4,
+          requiresMedicalOrder: false,
+          analytes: [
+            { code: 'WBC', name: 'Leucocitos', unit: '/uL', referenceMin: 4000, referenceMax: 11000 },
+            { code: 'RBC', name: 'Eritrocitos', unit: 'mill/uL', referenceMin: 4, referenceMax: 6 },
+            { code: 'HGB', name: 'Hemoglobina', unit: 'g/dL', referenceMin: 12, referenceMax: 17 },
+            { code: 'HCT', name: 'Hematocrito', unit: '%', referenceMin: 36, referenceMax: 50 },
+            { code: 'PLT', name: 'Plaquetas', unit: '/uL', referenceMin: 150000, referenceMax: 450000 },
+          ],
+        },
+        {
+          code: 'EXA-G4T8R2',
+          serviceCode: 'LAB-G4T8R2',
+          name: 'Glucosa en ayunas',
+          category: 'Química sanguínea',
+          sampleType: 'SUERO',
+          method: 'Enzimático',
+          price: 35,
+          turnaroundHours: 2,
+          requiresMedicalOrder: false,
+          analytes: [
+            { code: 'GLU', name: 'Glucosa', unit: 'mg/dL', referenceMin: 70, referenceMax: 110, criticalMin: 50, criticalMax: 250 },
+          ],
+        },
+        {
+          code: 'EXA-U8N3P5',
+          serviceCode: 'LAB-U8N3P5',
+          name: 'Urea',
+          category: 'Química sanguínea',
+          sampleType: 'SUERO',
+          method: 'Enzimático',
+          price: 35,
+          turnaroundHours: 3,
+          requiresMedicalOrder: false,
+          analytes: [
+            { code: 'UREA', name: 'Urea', unit: 'mg/dL', referenceMin: 15, referenceMax: 45 },
+          ],
+        },
+        {
+          code: 'EXA-C6R4M7',
+          serviceCode: 'LAB-C6R4M7',
+          name: 'Creatinina',
+          category: 'Química sanguínea',
+          sampleType: 'SUERO',
+          method: 'Jaffé',
+          price: 40,
+          turnaroundHours: 3,
+          requiresMedicalOrder: false,
+          analytes: [
+            { code: 'CREA', name: 'Creatinina', unit: 'mg/dL', referenceMin: 0.6, referenceMax: 1.2 },
+          ],
+        },
+        {
+          code: 'EXA-L9P2X6',
+          serviceCode: 'LAB-L9P2X6',
+          name: 'Perfil lipídico',
+          category: 'Química sanguínea',
+          sampleType: 'SUERO',
+          method: 'Colorimétrico',
+          price: 120,
+          turnaroundHours: 6,
+          requiresMedicalOrder: false,
+          analytes: [
+            { code: 'CHOL', name: 'Colesterol total', unit: 'mg/dL', referenceMax: 200 },
+            { code: 'TRIG', name: 'Triglicéridos', unit: 'mg/dL', referenceMax: 150 },
+            { code: 'HDL', name: 'HDL colesterol', unit: 'mg/dL', referenceMin: 40 },
+            { code: 'LDL', name: 'LDL colesterol', unit: 'mg/dL', referenceMax: 130 },
+          ],
+        },
+        {
+          code: 'EXA-O3D7W2',
+          serviceCode: 'LAB-O3D7W2',
+          name: 'Examen general de orina',
+          category: 'Uroanálisis',
+          sampleType: 'ORINA',
+          method: 'Tira reactiva / microscopía',
+          price: 60,
+          turnaroundHours: 4,
+          requiresMedicalOrder: false,
+          analytes: [
+            { code: 'COLOR', name: 'Color', valueType: LabValueType.TEXT, referenceText: 'Amarillo claro' },
+            { code: 'ASPECT', name: 'Aspecto', valueType: LabValueType.TEXT, referenceText: 'Límpido' },
+            { code: 'DENS', name: 'Densidad', unit: 'g/mL', referenceMin: 1.005, referenceMax: 1.03 },
+            { code: 'PH', name: 'pH', referenceMin: 4.5, referenceMax: 8 },
+            {
+              code: 'PROT',
+              name: 'Proteínas',
+              valueType: LabValueType.SELECT,
+              options: ['Negativo', 'Trazas', 'Positivo'],
+              referenceText: 'Negativo',
+            },
+          ],
+        },
+        {
+          code: 'EXA-P7K5T3',
+          serviceCode: 'LAB-P7K5T3',
+          name: 'Prueba de embarazo (hCG)',
+          category: 'Inmunología',
+          sampleType: 'ORINA',
+          method: 'Inmunocromatografía',
+          price: 50,
+          turnaroundHours: 1,
+          requiresMedicalOrder: false,
+          analytes: [
+            {
+              code: 'HCG',
+              name: 'hCG en orina',
+              valueType: LabValueType.SELECT,
+              options: ['Positivo', 'Negativo'],
+              referenceText: 'Negativo',
+            },
+          ],
+        },
+      ];
+
+      for (const exam of labExams) {
+        const serviceItem = await prisma.serviceCatalogItem.create({
+          data: {
+            clinicId: clinic.id,
+            code: exam.serviceCode,
+            area: ServiceArea.LABORATORY,
+            name: exam.name,
+            description: exam.category,
+            price: exam.price,
+            isActive: true,
+          },
+        });
+        await prisma.labExamType.create({
+          data: {
+            clinicId: clinic.id,
+            code: exam.code,
+            name: exam.name,
+            category: exam.category,
+            sampleType: exam.sampleType,
+            method: exam.method,
+            price: exam.price,
+            turnaroundHours: exam.turnaroundHours,
+            requiresMedicalOrder: exam.requiresMedicalOrder,
+            serviceCatalogItemId: serviceItem.id,
+            analytes: {
+              create: exam.analytes.map((analyte, index) => ({
+                ...analyte,
+                valueType: analyte.valueType ?? LabValueType.NUMBER,
+                sortOrder: index,
+              })),
+            },
+          },
         });
       }
     }

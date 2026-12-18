@@ -611,15 +611,75 @@ export const api = {
 
   // Lab orders
   lab: {
-    list: () => rawRequest<ApiResponse<unknown[]>>('/lab-orders'),
+    list: (params?: Record<string, string | number>) =>
+      rawRequest<
+        ApiResponse<unknown[]> & {
+          meta?: { total: number; page: number; limit: number; totalPages: number };
+          summary?: {
+            requested: number;
+            inProgress: number;
+            completed: number;
+            cancelled: number;
+            all: number;
+          };
+        }
+      >(
+        `/lab-orders${
+          params
+            ? '?' + new URLSearchParams(params as Record<string, string>).toString()
+            : ''
+        }`,
+      ),
     pending: () => rawRequest<ApiResponse<unknown[]>>('/lab-orders/pending'),
     get: (id: string) => rawRequest<ApiResponse<unknown>>(`/lab-orders/${id}`),
-    examTypes: () => rawRequest<ApiResponse<unknown[]>>('/lab-orders/exam-types'),
+    examTypes: (includeInactive = false) =>
+      rawRequest<ApiResponse<unknown[]>>(
+        `/lab-orders/exam-types${includeInactive ? '?includeInactive=true' : ''}`,
+      ),
     create: (data: unknown) =>
-      rawRequest('/lab-orders', {
+      rawRequest<ApiResponse<unknown>>('/lab-orders', {
         method: 'POST',
         body: JSON.stringify(data),
       }),
+    collect: (id: string, data: unknown = {}) =>
+      rawRequest<ApiResponse<unknown>>(`/lab-orders/${id}/collect`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    recordResults: (id: string, data: unknown) =>
+      rawRequest<ApiResponse<unknown>>(`/lab-orders/${id}/results`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    validate: (id: string, data: unknown = {}) =>
+      rawRequest<ApiResponse<unknown>>(`/lab-orders/${id}/validate`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    cancel: (id: string, reason: string) =>
+      rawRequest<ApiResponse<unknown>>(`/lab-orders/${id}/cancel`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      }),
+    deliver: (id: string, method = 'PRINT') =>
+      rawRequest<ApiResponse<unknown>>(`/lab-orders/${id}/deliver`, {
+        method: 'POST',
+        body: JSON.stringify({ method }),
+      }),
+    createExamType: (data: unknown) =>
+      rawRequest<ApiResponse<unknown>>('/lab-orders/exam-types', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    updateExamType: (id: string, data: unknown) =>
+      rawRequest<ApiResponse<unknown>>(`/lab-orders/exam-types/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+    deactivateExamType: (id: string) =>
+      rawRequest(`/lab-orders/exam-types/${id}/deactivate`, { method: 'PATCH' }),
+    activateExamType: (id: string) =>
+      rawRequest(`/lab-orders/exam-types/${id}/activate`, { method: 'PATCH' }),
   },
 
   // Accounting

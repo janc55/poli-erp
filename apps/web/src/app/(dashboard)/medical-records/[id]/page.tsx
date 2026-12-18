@@ -16,8 +16,11 @@ import {
   X,
 } from 'lucide-react';
 import { api, downloadFile } from '@/lib/api/client';
+import { useAuth } from '@/hooks/useAuth';
 import { formatDate, statusColor, statusLabel } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { LAB_REQUEST_ROLES, hasAnyRole } from '@/lib/roles';
+import { LAB_STATUS_LABELS, labStatusColor } from '@/lib/lab';
 
 interface Patient {
   id: string;
@@ -91,12 +94,14 @@ interface Prescription {
 }
 interface LabOrder {
   id: string;
+  orderNumber?: string;
   medicalRecordId?: string;
   examType?: { name?: string };
   examName?: string;
   status?: string;
   createdAt?: string;
   priority?: string;
+  items?: Array<{ id: string; examName: string; status?: string }>;
 }
 
 const inputClass =
@@ -141,6 +146,8 @@ export default function MedicalRecordDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const id = params?.id;
+  const { user } = useAuth();
+  const canRequestLab = hasAnyRole(user?.role, LAB_REQUEST_ROLES);
 
   const [record, setRecord] = useState<MedicalRecord | null>(null);
   const [loading, setLoading] = useState(true);
@@ -181,12 +188,20 @@ export default function MedicalRecordDetailPage() {
     if (!record) return;
     setDataLoading(true);
     try {
-      const [pres, lab] = await Promise.all([
+      const [presResult, labResult] = await Promise.allSettled([
         api.prescriptions.byPatient(record.patient?.id ?? record.patientId ?? ''),
-        api.lab.list(),
+        api.lab.list({ medicalRecordId: id ?? '', limit: 100 }),
       ]);
-      setPrescriptions(((pres.data ?? []) as Prescription[]).filter((p) => p.medicalRecordId === id));
-      setLabOrders(((lab.data ?? []) as LabOrder[]).filter((l) => l.medicalRecordId === id));
+      if (presResult.status === 'fulfilled') {
+        setPrescriptions(
+          ((presResult.value.data ?? []) as Prescription[]).filter(
+            (p) => p.medicalRecordId === id,
+          ),
+        );
+      }
+      if (labResult.status === 'fulfilled') {
+        setLabOrders((labResult.value.data ?? []) as LabOrder[]);
+      }
     } catch (e) {
       console.error(e);
     } finally {
@@ -303,7 +318,15 @@ export default function MedicalRecordDetailPage() {
           {tab === 'info' && <InfoTab record={record} />}
           {tab === 'diag' && <DiagnosesTab record={record} />}
           {tab === 'pres' && <PrescriptionsTab items={prescriptions} loading={dataLoading} />}
-          {tab === 'lab' && <LabTab items={labOrders} loading={dataLoading} />}
+          {tab === 'lab' && (
+            <LabTab
+              items={labOrders}
+              loading={dataLoading}
+              canRequest={canRequestLab}
+              patientId={record.patient?.id ?? record.patientId}
+              medicalRecordId={record.id}
+            />
+          )}
           {tab === 'ver' && <VersionsTab versions={versions} />}
           {tab === 'act' && (
             <ActionsTab
@@ -476,48 +499,90 @@ function PrescriptionsTab({ items, loading }: { items: Prescription[]; loading: 
   );
 }
 
-function LabTab({ items, loading }: { items: LabOrder[]; loading: boolean }) {
+function LabTab({
+  items,
+  loading,
+  canRequest,
+  patientId,
+  medicalRecordId,
+}: {
+  items: LabOrder[];
+  loading: boolean;
+  canRequest: boolean;
+  patientId?: string;
+  medicalRecordId: string;
+}) {
   if (loading) return <p className="text-sm text-slate-500">Cargando...</p>;
-  if (items.length === 0)
-    return <p className="text-sm text-slate-500">Sin órdenes de laboratorio.</p>;
   return (
-    <ul className="divide-y divide-slate-100">
-      {items.map((l) => (
-        <li key={l.id} className="flex items-center justify-between py-3 text-sm">
-          <div>
-            <p className="font-medium text-slate-900">
-              {l.examType?.name ?? l.examName ?? 'Examen'}
-            </p>
-            <p className="text-xs text-slate-500">
-              {formatDate(l.createdAt, true)} {l.priority ? `· ${l.priority}` : ''}
-            </p>
-          </div>
-          {l.status && (
-            <span
-              className={cn(
-                'rounded-full px-2 py-0.5 text-xs font-medium',
-                statusColor(l.status),
-              )}
-            >
-              {statusLabel(l.status)}
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={() =>
-              void downloadFile(
-                `/lab-orders/${l.id}/pdf`,
-                `laboratorio-${l.id.slice(0, 8)}.pdf`,
-              )
-            }
-            className="rounded p-1.5 text-primary-600 hover:bg-primary-50"
-            title="Imprimir orden/resultados"
+    <div className="space-y-4">
+      {canRequest ? (
+        <div className="flex justify-end">
+          <Link
+            href={`/lab-orders/new?source=INTERNAL&patientId=${encodeURIComponent(
+              patientId ?? '',
+            )}&medicalRecordId=${encodeURIComponent(medicalRecordId)}`}
+            className="inline-flex items-center gap-2 rounded-lg bg-primary-600 px-3 py-2 text-sm font-medium text-white hover:bg-primary-700"
           >
-            <Printer className="h-4 w-4" />
-          </button>
-        </li>
-      ))}
-    </ul>
+            <FlaskConical className="h-4 w-4" /> Nueva orden de laboratorio
+          </Link>
+        </div>
+      ) : null}
+      {items.length === 0 ? (
+        <p className="text-sm text-slate-500">Sin órdenes de laboratorio.</p>
+      ) : (
+        <ul className="divide-y divide-slate-100">
+          {items.map((l) => (
+            <li key={l.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+              <div className="min-w-0">
+                <Link
+                  href={`/lab-orders/${l.id}`}
+                  className="font-medium text-slate-900 hover:text-primary-700"
+                >
+                  {l.orderNumber ?? `Orden ${l.id.slice(0, 8)}`}
+                </Link>
+                <p className="text-xs text-slate-500">
+                  {(l.items ?? []).map((item) => item.examName).join(', ') ||
+                    l.examType?.name ||
+                    l.examName ||
+                    'Examen'}{' '}
+                  · {formatDate(l.createdAt, true)}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {l.priority === 'URGENT' ? (
+                  <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700">
+                    Urgente
+                  </span>
+                ) : null}
+                {l.status && (
+                  <span
+                    className={cn(
+                      'rounded-full px-2 py-0.5 text-xs font-medium',
+                      labStatusColor(l.status),
+                    )}
+                  >
+                    {LAB_STATUS_LABELS[l.status ?? ''] ?? l.status}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    void downloadFile(
+                      `/lab-orders/${l.id}/pdf`,
+                      `laboratorio-${(l.orderNumber ?? l.id).slice(0, 12)}.pdf`,
+                    )
+                  }
+                  className="rounded p-1.5 text-primary-600 hover:bg-primary-50"
+                  title="Imprimir orden/resultados"
+                >
+                  <Printer className="h-4 w-4" />
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

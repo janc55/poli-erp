@@ -1,0 +1,231 @@
+import { Test, type TestingModule } from '@nestjs/testing';
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { PrismaService } from '../src/shared/prisma/prisma.service';
+
+describe('Laboratory E2E', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  let adminToken = '';
+  let receptionToken = '';
+  let labToken = '';
+  let patientId = '';
+  let glucoseExamId = '';
+  let glucoseAnalyteId = '';
+  let restrictedExamId = '';
+  let restrictedServiceItemId = '';
+  let orderId = '';
+  let serviceOrderId = '';
+
+  beforeAll(async () => {
+    const moduleRef: TestingModule = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+
+    app = moduleRef.createNestApplication();
+    app.setGlobalPrefix('api');
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      }),
+    );
+    await app.init();
+    prisma = app.get(PrismaService);
+
+    const login = async (email: string, password: string) => {
+      const response = await request(app.getHttpServer())
+        .post('/api/auth/login')
+        .send({ email, password })
+        .expect(201);
+      return response.body.accessToken as string;
+    };
+    adminToken = await login('admin@unior.local', 'Admin123!');
+    receptionToken = await login('recepcion@unior.local', 'Recep123!');
+    labToken = await login('lab@unior.local', 'Lab123!');
+
+    const patient = await prisma.patient.findFirstOrThrow({
+      where: { isActive: true },
+      select: { id: true },
+    });
+    patientId = patient.id;
+
+    const glucose = await prisma.labExamType.findFirstOrThrow({
+      where: {
+        code: 'EXA-G4T8R2',
+        isActive: true,
+        requiresMedicalOrder: false,
+      },
+      include: { analytes: true },
+    });
+    glucoseExamId = glucose.id;
+    glucoseAnalyteId = glucose.analytes[0].id;
+  });
+
+  afterAll(async () => {
+    if (prisma) {
+      if (serviceOrderId) {
+        await prisma.audit.deleteMany({ where: { entityId: serviceOrderId } });
+        await prisma.serviceOrder.deleteMany({ where: { id: serviceOrderId } });
+      }
+      if (orderId) {
+        await prisma.audit.deleteMany({ where: { entityId: orderId } });
+        await prisma.labOrder.deleteMany({ where: { id: orderId } });
+      }
+      if (restrictedExamId) {
+        await prisma.audit.deleteMany({
+          where: { entityId: restrictedExamId },
+        });
+        await prisma.labExamType.deleteMany({ where: { id: restrictedExamId } });
+      }
+      if (restrictedServiceItemId) {
+        await prisma.audit.deleteMany({
+          where: { entityId: restrictedServiceItemId },
+        });
+        await prisma.serviceCatalogItem.deleteMany({
+          where: { id: restrictedServiceItemId },
+        });
+      }
+    }
+    await app?.close();
+  });
+
+  it('crea examen con código automático e impide pedirlo directo si requiere orden médica', async () => {
+    const created = await request(app.getHttpServer())
+      .post('/api/lab-orders/exam-types')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        name: 'Examen restringido E2E',
+        category: 'Pruebas',
+        sampleType: 'SUERO',
+        price: 50,
+        requiresMedicalOrder: true,
+        analytes: [
+          {
+            code: 'TST',
+            name: 'Analito de prueba',
+            unit: 'mg/dL',
+            valueType: 'NUMBER',
+            referenceMin: 1,
+            referenceMax: 5,
+          },
+        ],
+      })
+      .expect(201);
+
+    restrictedExamId = created.body.data.id;
+    restrictedServiceItemId = created.body.data.serviceCatalogItemId;
+    expect(created.body.data.code).toMatch(/^EXA-[A-HJ-NP-Z2-9]{6}$/);
+    expect(created.body.data.serviceCatalogItem.code).toMatch(
+      /^LAB-[A-HJ-NP-Z2-9]{6}$/,
+    );
+
+    const rejected = await request(app.getHttpServer())
+      .post('/api/lab-orders')
+      .set('Authorization', `Bearer ${receptionToken}`)
+      .send({
+        source: 'DIRECT',
+        patientId,
+        items: [{ examTypeId: restrictedExamId }],
+      });
+    expect(rejected.status).toBe(400);
+  });
+
+  it('crea orden directa, genera orden de servicio y bloquea muestra sin adelanto', async () => {
+    const created = await request(app.getHttpServer())
+      .post('/api/lab-orders')
+      .set('Authorization', `Bearer ${receptionToken}`)
+      .send({
+        source: 'DIRECT',
+        patientId,
+        priority: 'ROUTINE',
+        items: [{ examTypeId: glucoseExamId }],
+      })
+      .expect(201);
+
+    orderId = created.body.data.id;
+    serviceOrderId = created.body.data.serviceOrder?.id;
+    expect(orderId).toBeTruthy();
+    expect(created.body.data.orderNumber).toMatch(/^LAB-\d{4}-\d{6}$/);
+    expect(created.body.data.status).toBe('REQUESTED');
+    expect(created.body.data.serviceOrder?.status).toBe('PENDING_PAYMENT');
+    expect(Number(created.body.data.items[0].unitPrice)).toBeGreaterThan(0);
+
+    await request(app.getHttpServer())
+      .post(`/api/lab-orders/${orderId}/collect`)
+      .set('Authorization', `Bearer ${labToken}`)
+      .send({ notes: 'Intento sin pago' })
+      .expect(409);
+  });
+
+  it('flujo de laboratorio: adelanto, muestra, resultados, validación y PDF', async () => {
+    expect(serviceOrderId).toBeTruthy();
+    await prisma.serviceOrder.update({
+      where: { id: serviceOrderId },
+      data: {
+        status: 'PARTIALLY_PAID',
+        paidAmount: 20,
+        balance: 15,
+      },
+    });
+
+    const collected = await request(app.getHttpServer())
+      .post(`/api/lab-orders/${orderId}/collect`)
+      .set('Authorization', `Bearer ${labToken}`)
+      .send({ notes: 'Muestra tomada en ayunas' })
+      .expect(201);
+    expect(collected.body.data.status).toBe('IN_PROGRESS');
+    const itemId = collected.body.data.items[0].id as string;
+
+    await request(app.getHttpServer())
+      .post(`/api/lab-orders/${orderId}/results`)
+      .set('Authorization', `Bearer ${receptionToken}`)
+      .send({
+        items: [
+          {
+            labOrderItemId: itemId,
+            results: [{ analyteId: glucoseAnalyteId, valueNumeric: 95 }],
+          },
+        ],
+      })
+      .expect(403);
+
+    const resulted = await request(app.getHttpServer())
+      .post(`/api/lab-orders/${orderId}/results`)
+      .set('Authorization', `Bearer ${labToken}`)
+      .send({
+        items: [
+          {
+            labOrderItemId: itemId,
+            results: [{ analyteId: glucoseAnalyteId, valueNumeric: 95 }],
+          },
+        ],
+      })
+      .expect(201);
+    expect(resulted.body.data.items[0].status).toBe('ENTERED');
+    expect(resulted.body.data.items[0].results[0].flag).toBe('NORMAL');
+
+    const validated = await request(app.getHttpServer())
+      .post(`/api/lab-orders/${orderId}/validate`)
+      .set('Authorization', `Bearer ${labToken}`)
+      .send({})
+      .expect(201);
+    expect(validated.body.data.status).toBe('COMPLETED');
+    expect(validated.body.data.items[0].status).toBe('VALIDATED');
+
+    const receptionView = await request(app.getHttpServer())
+      .get(`/api/lab-orders/${orderId}`)
+      .set('Authorization', `Bearer ${receptionToken}`)
+      .expect(200);
+    expect(receptionView.body.data.status).toBe('COMPLETED');
+    expect(receptionView.body.data.items[0].results).toEqual([]);
+
+    const pdf = await request(app.getHttpServer())
+      .get(`/api/lab-orders/${orderId}/pdf`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(pdf.status).toBe(200);
+    expect(pdf.headers['content-type']).toContain('application/pdf');
+  });
+});
