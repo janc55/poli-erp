@@ -493,6 +493,11 @@ export default function LabOrderDetailPage() {
                   }`
                 : '—'}
             </InfoRow>
+            {order.suppliesConsumedAt ? (
+              <InfoRow label="Insumos descontados">
+                {formatDate(order.suppliesConsumedAt, true)}
+              </InfoRow>
+            ) : null}
             <InfoRow label="Validación">
               {order.validatedAt
                 ? `${formatDate(order.validatedAt, true)}${

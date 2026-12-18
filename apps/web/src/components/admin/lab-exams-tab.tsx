@@ -22,6 +22,19 @@ interface AnalyteForm {
   criticalMax: string;
 }
 
+interface SupplyForm {
+  productId: string;
+  quantity: string;
+}
+
+interface ProductOption {
+  id: string;
+  code: string;
+  name: string;
+  unit: string;
+  stock: number;
+}
+
 interface FormState {
   name: string;
   loincCode: string;
@@ -32,6 +45,7 @@ interface FormState {
   turnaroundHours: string;
   requiresMedicalOrder: boolean;
   analytes: AnalyteForm[];
+  supplies: SupplyForm[];
 }
 
 const VALUE_TYPES: Array<{ value: LabValueType; label: string }> = [
@@ -64,6 +78,7 @@ const EMPTY_FORM: FormState = {
   turnaroundHours: '',
   requiresMedicalOrder: true,
   analytes: [{ ...EMPTY_ANALYTE }],
+  supplies: [],
 };
 
 function numberOrUndefined(value: string) {
@@ -132,6 +147,7 @@ export function LabExamsTab() {
   const [error, setError] = useState('');
   const [modalError, setModalError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [products, setProducts] = useState<ProductOption[]>([]);
 
   async function load() {
     setLoading(true);
@@ -150,6 +166,12 @@ export function LabExamsTab() {
 
   useEffect(() => {
     void load();
+    api.inventory
+      .products({ limit: 100 })
+      .then((response) =>
+        setProducts((response.data ?? []) as unknown as ProductOption[]),
+      )
+      .catch(() => {});
   }, []);
 
   const filtered = useMemo(() => {
@@ -165,7 +187,11 @@ export function LabExamsTab() {
 
   function openCreate() {
     setEditing(null);
-    setForm({ ...EMPTY_FORM, analytes: [{ ...EMPTY_ANALYTE }] });
+    setForm({
+      ...EMPTY_FORM,
+      analytes: [{ ...EMPTY_ANALYTE }],
+      supplies: [],
+    });
     setModalError('');
     setOpen(true);
   }
@@ -182,6 +208,10 @@ export function LabExamsTab() {
       turnaroundHours: item.turnaroundHours ? String(item.turnaroundHours) : '',
       requiresMedicalOrder: item.requiresMedicalOrder,
       analytes: item.analytes.map(analyteToForm),
+      supplies: (item.supplies ?? []).map((supply) => ({
+        productId: supply.productId,
+        quantity: String(supply.quantity),
+      })),
     });
     setModalError('');
     setOpen(true);
@@ -210,6 +240,29 @@ export function LabExamsTab() {
     }));
   }
 
+  function addSupply() {
+    setForm((current) => ({
+      ...current,
+      supplies: [...current.supplies, { productId: '', quantity: '1' }],
+    }));
+  }
+
+  function updateSupply(index: number, patch: Partial<SupplyForm>) {
+    setForm((current) => ({
+      ...current,
+      supplies: current.supplies.map((supply, i) =>
+        i === index ? { ...supply, ...patch } : supply,
+      ),
+    }));
+  }
+
+  function removeSupply(index: number) {
+    setForm((current) => ({
+      ...current,
+      supplies: current.supplies.filter((_, i) => i !== index),
+    }));
+  }
+
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setModalError('');
@@ -233,6 +286,21 @@ export function LabExamsTab() {
       setModalError('Cada analito debe tener código y nombre.');
       return;
     }
+    if (form.supplies.some((supply) => !supply.productId)) {
+      setModalError('Selecciona el producto de cada insumo.');
+      return;
+    }
+    const supplyQuantities = form.supplies.map((supply) =>
+      Number(supply.quantity),
+    );
+    if (
+      supplyQuantities.some(
+        (quantity) => !Number.isInteger(quantity) || quantity < 1,
+      )
+    ) {
+      setModalError('La cantidad de cada insumo debe ser un entero mayor que cero.');
+      return;
+    }
 
     const payload: Record<string, unknown> = {
       name: form.name.trim(),
@@ -250,6 +318,22 @@ export function LabExamsTab() {
         JSON.stringify(editing.analytes.map(analyteToForm));
     if (analytesChanged) {
       payload.analytes = form.analytes.map(formAnalyteToPayload);
+    }
+    const suppliesPayload = form.supplies.map((supply) => ({
+      productId: supply.productId,
+      quantity: Number(supply.quantity),
+    }));
+    const suppliesChanged =
+      !editing ||
+      JSON.stringify(form.supplies) !==
+        JSON.stringify(
+          (editing.supplies ?? []).map((supply) => ({
+            productId: supply.productId,
+            quantity: String(supply.quantity),
+          })),
+        );
+    if (suppliesChanged) {
+      payload.supplies = suppliesPayload;
     }
 
     setSaving(true);
@@ -341,6 +425,9 @@ export function LabExamsTab() {
                     <p className="font-medium text-slate-900">{item.name}</p>
                     <p className="text-xs text-slate-500">
                       {item.analytes.length} analito(s)
+                      {(item.supplies?.length ?? 0) > 0
+                        ? ` · ${item.supplies?.length} insumo(s)`
+                        : ''}
                       {item.serviceCatalogItem
                         ? ` · ${item.serviceCatalogItem.code}`
                         : ''}
@@ -664,6 +751,68 @@ export function LabExamsTab() {
                 </div>
               </div>
             ))}
+          </div>
+
+          <div className="space-y-3 border-t border-slate-200 pt-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h4 className="text-sm font-semibold text-slate-900">
+                  Insumos / reactivos
+                </h4>
+                <p className="text-xs text-slate-500">
+                  Se descuentan del inventario al tomar la muestra.
+                </p>
+              </div>
+              <Button type="button" variant="secondary" size="sm" onClick={addSupply}>
+                <Plus className="h-3.5 w-3.5" /> Insumo
+              </Button>
+            </div>
+            {form.supplies.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-500">
+                Sin insumos asociados. El examen no descuenta inventario.
+              </p>
+            ) : (
+              form.supplies.map((supply, index) => (
+                <div
+                  key={index}
+                  className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/60 p-2"
+                >
+                  <select
+                    value={supply.productId}
+                    onChange={(event) =>
+                      updateSupply(index, { productId: event.target.value })
+                    }
+                    className="min-w-[260px] flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                  >
+                    <option value="">Seleccionar insumo...</option>
+                    {products.map((product) => (
+                      <option key={product.id} value={product.id}>
+                        {product.name} ({product.unit}) · Stock {product.stock}
+                      </option>
+                    ))}
+                  </select>
+                  <Input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={supply.quantity}
+                    onChange={(event) =>
+                      updateSupply(index, { quantity: event.target.value })
+                    }
+                    className="w-24"
+                    title="Cantidad por examen"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => removeSupply(index)}
+                    className="rounded p-1.5 text-red-500 hover:bg-red-50"
+                    title="Quitar insumo"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              ))
+            )}
           </div>
 
           <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">

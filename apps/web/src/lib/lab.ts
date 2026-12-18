@@ -62,6 +62,19 @@ export interface LabExamType {
     isActive: boolean;
   } | null;
   analytes: LabAnalyte[];
+  supplies?: Array<{
+    id?: string;
+    productId: string;
+    quantity: number;
+    product?: {
+      id: string;
+      code: string;
+      name: string;
+      unit: string;
+      stock: number;
+      isActive?: boolean;
+    } | null;
+  }>;
 }
 
 export interface LabOrderItem {
@@ -117,6 +130,7 @@ export interface LabOrder {
   collectedAt?: string | null;
   collectedByUserId?: string | null;
   collectionNotes?: string | null;
+  suppliesConsumedAt?: string | null;
   validatedAt?: string | null;
   validatedByUserId?: string | null;
   cancelledAt?: string | null;

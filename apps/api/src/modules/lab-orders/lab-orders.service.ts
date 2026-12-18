@@ -24,6 +24,7 @@ import { AuditService } from '../../shared/audit/audit.service';
 import { DocumentSequenceService } from '../../shared/sequences/document-sequence.service';
 import { ServiceOrdersService } from '../service-orders/service-orders.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { InventoryService } from '../inventory/inventory.service';
 import { generateServiceCode } from '../service-catalog/service-code';
 import type { AuthUser } from '../../shared/decorators/current-user.decorator';
 import {
@@ -33,6 +34,7 @@ import {
   CreateLabExamTypeDto,
   CreateLabOrderDto,
   DeliverLabOrderDto,
+  LabExamSupplyDto,
   LabOrderQueryDto,
   LabResultInputDto,
   RecordLabResultsDto,
@@ -76,6 +78,19 @@ const ORDER_INCLUDE = {
       examType: {
         include: {
           analytes: { orderBy: { sortOrder: 'asc' as const } },
+          supplies: {
+            include: {
+              product: {
+                select: {
+                  id: true,
+                  code: true,
+                  name: true,
+                  unit: true,
+                  stock: true,
+                },
+              },
+            },
+          },
         },
       },
       enteredBy: { select: { id: true, firstName: true, lastName: true } },
@@ -100,6 +115,21 @@ const EXAM_INCLUDE = {
     select: { id: true, code: true, name: true, price: true, isActive: true },
   },
   analytes: { orderBy: { sortOrder: 'asc' as const } },
+  supplies: {
+    include: {
+      product: {
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          unit: true,
+          stock: true,
+          isActive: true,
+        },
+      },
+    },
+    orderBy: { createdAt: 'asc' as const },
+  },
 } satisfies Prisma.LabExamTypeInclude;
 
 type ExamWithRelations = Prisma.LabExamTypeGetPayload<{
@@ -163,6 +193,7 @@ export class LabOrdersService {
     private sequences: DocumentSequenceService,
     private serviceOrders: ServiceOrdersService,
     private notifications: NotificationsService,
+    private inventory: InventoryService,
   ) {}
 
   async list(clinicId: string, query: LabOrderQueryDto, user?: AuthUser) {
@@ -574,21 +605,61 @@ export class LabOrdersService {
       .filter(Boolean)
       .join(' · ');
 
-    await this.prisma.labOrder.update({
-      where: { id },
-      data: {
-        status: LabOrderStatus.IN_PROGRESS,
-        collectedAt: new Date(),
-        collectedByUserId: actorId,
-        collectionNotes: notes || null,
-      },
-    });
-    await this.audit.log({
-      userId: actorId,
-      action: 'UPDATE',
-      entity: 'LabOrder',
-      entityId: id,
-      newData: { status: LabOrderStatus.IN_PROGRESS, collectedAt: new Date() },
+    const supplyMap = new Map<
+      string,
+      { productId: string; name: string; quantity: number }
+    >();
+    for (const item of order.items) {
+      for (const supply of item.examType.supplies ?? []) {
+        const current = supplyMap.get(supply.productId);
+        supplyMap.set(supply.productId, {
+          productId: supply.productId,
+          name: supply.product.name,
+          quantity: (current?.quantity ?? 0) + supply.quantity,
+        });
+      }
+    }
+    const supplyLines = Array.from(supplyMap.values()).map((supply) => ({
+      productId: supply.productId,
+      quantity: supply.quantity,
+      reason: `Consumo de laboratorio ${order.orderNumber}: ${supply.name}`,
+      reference: `LAB:${order.orderNumber}`,
+    }));
+
+    await this.prisma.$transaction(async (tx) => {
+      if (supplyLines.length > 0) {
+        await this.inventory.consumeForReference(
+          tx,
+          clinicId,
+          actorId,
+          supplyLines,
+        );
+      }
+      const collectedAt = new Date();
+      await tx.labOrder.update({
+        where: { id },
+        data: {
+          status: LabOrderStatus.IN_PROGRESS,
+          collectedAt,
+          collectedByUserId: actorId,
+          collectionNotes: notes || null,
+          ...(supplyLines.length > 0 && { suppliesConsumedAt: collectedAt }),
+        },
+      });
+      await this.audit.log(
+        {
+          userId: actorId,
+          action: 'UPDATE',
+          entity: 'LabOrder',
+          entityId: id,
+          newData: {
+            status: LabOrderStatus.IN_PROGRESS,
+            collectedAt,
+            suppliesConsumed: supplyLines,
+          },
+        },
+        tx,
+      );
     });
 
     const updated = await this.loadOrder(clinicId, id);
@@ -1228,6 +1299,46 @@ export class LabOrdersService {
     }));
   }
 
+  private normalizeSupplies(supplies: LabExamSupplyDto[]) {
+    const seen = new Set<string>();
+    return supplies.map((supply) => {
+      const productId = supply.productId.trim();
+      if (!productId) {
+        throw new BadRequestException('El insumo es obligatorio');
+      }
+      if (seen.has(productId)) {
+        throw new BadRequestException('No se puede repetir un insumo en el examen');
+      }
+      seen.add(productId);
+      if (!Number.isInteger(supply.quantity) || supply.quantity < 1) {
+        throw new BadRequestException(
+          'La cantidad de insumo debe ser un entero mayor que cero',
+        );
+      }
+      return { productId, quantity: supply.quantity };
+    });
+  }
+
+  private async validateSupplyProducts(
+    clinicId: string,
+    supplies: Array<{ productId: string; quantity: number }>,
+  ) {
+    if (supplies.length === 0) return;
+    const products = await this.prisma.product.findMany({
+      where: {
+        id: { in: supplies.map((supply) => supply.productId) },
+        clinicId,
+        isActive: true,
+      },
+      select: { id: true },
+    });
+    if (products.length !== supplies.length) {
+      throw new BadRequestException(
+        'Uno o más insumos no existen o están inactivos',
+      );
+    }
+  }
+
   async createExamType(
     clinicId: string,
     actorId: string,
@@ -1240,6 +1351,8 @@ export class LabOrdersService {
     if (new Set(analyteCodes).size !== analyteCodes.length) {
       throw new BadRequestException('No se puede repetir el código de un analito');
     }
+    const supplies = this.normalizeSupplies(dto.supplies ?? []);
+    await this.validateSupplyProducts(clinicId, supplies);
 
     const created = await this.prisma.$transaction(async (tx) => {
       const examCode = await this.generateUniqueExamCode(clinicId, tx);
@@ -1269,6 +1382,7 @@ export class LabOrdersService {
           requiresMedicalOrder: dto.requiresMedicalOrder ?? true,
           serviceCatalogItemId: serviceItem.id,
           analytes: { create: this.normalizeAnalytes(dto) },
+          ...(supplies.length > 0 && { supplies: { create: supplies } }),
         },
         include: EXAM_INCLUDE,
       });
@@ -1313,6 +1427,11 @@ export class LabOrdersService {
         );
       }
     }
+    const supplies =
+      dto.supplies !== undefined ? this.normalizeSupplies(dto.supplies) : null;
+    if (supplies) {
+      await this.validateSupplyProducts(clinicId, supplies);
+    }
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const data: Prisma.LabExamTypeUpdateInput = {};
@@ -1334,6 +1453,12 @@ export class LabOrdersService {
         data.analytes = {
           deleteMany: {},
           create: this.normalizeAnalytes(dto as CreateLabExamTypeDto),
+        };
+      }
+      if (supplies) {
+        data.supplies = {
+          deleteMany: {},
+          create: supplies,
         };
       }
 

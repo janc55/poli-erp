@@ -17,6 +17,7 @@ describe('Laboratory E2E', () => {
   let restrictedServiceItemId = '';
   let orderId = '';
   let serviceOrderId = '';
+  let supplyProductId = '';
 
   beforeAll(async () => {
     const moduleRef: TestingModule = await Test.createTestingModule({
@@ -88,6 +89,35 @@ describe('Laboratory E2E', () => {
           where: { id: restrictedServiceItemId },
         });
       }
+      if (supplyProductId) {
+        await prisma.labExamSupply.deleteMany({
+          where: { productId: supplyProductId },
+        });
+        const movementIds = (
+          await prisma.inventoryMovement.findMany({
+            where: { productId: supplyProductId },
+            select: { id: true },
+          })
+        ).map((movement) => movement.id);
+        if (movementIds.length > 0) {
+          await prisma.journalEntry.deleteMany({
+            where: {
+              sourceType: 'INVENTORY_MOVEMENT',
+              sourceId: { in: movementIds },
+            },
+          });
+          await prisma.audit.deleteMany({
+            where: { entityId: { in: movementIds } },
+          });
+          await prisma.inventoryMovement.deleteMany({
+            where: { id: { in: movementIds } },
+          });
+        }
+        await prisma.audit.deleteMany({
+          where: { entityId: supplyProductId },
+        });
+        await prisma.product.deleteMany({ where: { id: supplyProductId } });
+      }
     }
     await app?.close();
   });
@@ -134,6 +164,27 @@ describe('Laboratory E2E', () => {
   });
 
   it('crea orden directa, genera orden de servicio y bloquea muestra sin adelanto', async () => {
+    const product = await request(app.getHttpServer())
+      .post('/api/inventory/products')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        name: `Reactivo glucosa E2E ${Date.now()}`,
+        category: 'MEDICAL_SUPPLY',
+        unit: 'prueba',
+        purchasePrice: 1,
+        salePrice: 2,
+        stock: 10,
+        minStock: 1,
+      })
+      .expect(201);
+    supplyProductId = product.body.data.id;
+
+    await request(app.getHttpServer())
+      .put(`/api/lab-orders/exam-types/${glucoseExamId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ supplies: [{ productId: supplyProductId, quantity: 2 }] })
+      .expect(200);
+
     const created = await request(app.getHttpServer())
       .post('/api/lab-orders')
       .set('Authorization', `Bearer ${receptionToken}`)
@@ -178,6 +229,20 @@ describe('Laboratory E2E', () => {
       .expect(201);
     expect(collected.body.data.status).toBe('IN_PROGRESS');
     const itemId = collected.body.data.items[0].id as string;
+
+    const productAfter = await prisma.product.findUniqueOrThrow({
+      where: { id: supplyProductId },
+    });
+    expect(productAfter.stock).toBe(8);
+    const movements = await prisma.inventoryMovement.findMany({
+      where: { productId: supplyProductId },
+    });
+    expect(movements).toHaveLength(1);
+    expect(movements[0].type).toBe('OUT');
+    expect(movements[0].quantity).toBe(2);
+    expect(movements[0].reference).toBe(
+      `LAB:${collected.body.data.orderNumber}`,
+    );
 
     await request(app.getHttpServer())
       .post(`/api/lab-orders/${orderId}/results`)

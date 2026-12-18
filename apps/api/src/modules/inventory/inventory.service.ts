@@ -201,124 +201,163 @@ export class InventoryService {
   // ─── Movements ────────────────────────────────────────────
 
   async createMovement(clinicId: string, userId: string, dto: CreateMovementDto) {
+    return this.prisma.$transaction((tx) =>
+      this.applyMovement(tx, clinicId, userId, dto),
+    );
+  }
+
+  /**
+   * Consume insumos dentro de una transacción existente (por ejemplo,
+   * al tomar una muestra de laboratorio). Si algún producto no tiene stock,
+   * se revierte toda la transacción del llamador.
+   */
+  async consumeForReference(
+    tx: Prisma.TransactionClient,
+    clinicId: string,
+    userId: string,
+    lines: Array<{
+      productId: string;
+      quantity: number;
+      reason?: string;
+      reference?: string;
+    }>,
+  ) {
+    const results = [];
+    for (const line of lines) {
+      results.push(
+        await this.applyMovement(tx, clinicId, userId, {
+          productId: line.productId,
+          type: InventoryMovementType.OUT,
+          quantity: line.quantity,
+          reason: line.reason ?? 'Consumo de laboratorio',
+          reference: line.reference,
+        }),
+      );
+    }
+    return results;
+  }
+
+  private async applyMovement(
+    tx: Prisma.TransactionClient,
+    clinicId: string,
+    userId: string,
+    dto: CreateMovementDto,
+  ) {
     if (dto.quantity < 0) {
       throw new BadRequestException('La cantidad no puede ser negativa');
     }
-    if (
-      dto.type !== InventoryMovementType.ADJUSTMENT &&
-      dto.quantity === 0
-    ) {
+    if (dto.type !== InventoryMovementType.ADJUSTMENT && dto.quantity === 0) {
       throw new BadRequestException(
         'La cantidad debe ser mayor que cero para este tipo de movimiento',
       );
     }
 
-    return this.prisma.$transaction(async (tx) => {
-      const product = await tx.product.findFirst({
-        where: { id: dto.productId, clinicId },
-      });
-      if (!product) throw new NotFoundException('Producto no encontrado');
-
-      let batch = null;
-      if (dto.batchId) {
-        batch = await tx.productBatch.findFirst({
-          where: { id: dto.batchId, productId: dto.productId },
-        });
-        if (!batch) {
-          throw new NotFoundException(
-            'El lote no existe o no pertenece al producto',
-          );
-        }
-      }
-
-      let newStock = product.stock;
-      let newBatchStock = batch?.quantity ?? 0;
-
-      switch (dto.type) {
-        case InventoryMovementType.IN:
-        case InventoryMovementType.RETURN:
-          newStock += dto.quantity;
-          if (batch) newBatchStock += dto.quantity;
-          break;
-        case InventoryMovementType.OUT:
-          newStock -= dto.quantity;
-          if (batch) newBatchStock -= dto.quantity;
-          break;
-        case InventoryMovementType.ADJUSTMENT:
-          newStock = dto.quantity;
-          if (batch) newBatchStock = dto.quantity;
-          break;
-        case InventoryMovementType.TRANSFER:
-          // Movimiento informativo entre ubicaciones: no altera stock neto.
-          break;
-        default:
-          throw new BadRequestException('Tipo de movimiento inválido');
-      }
-
-      if (newStock < 0) {
-        throw new ConflictException('Stock insuficiente');
-      }
-      if (batch && newBatchStock < 0) {
-        throw new ConflictException('Stock insuficiente en el lote');
-      }
-
-      const movement = await tx.inventoryMovement.create({
-        data: {
-          productId: dto.productId,
-          batchId: batch?.id,
-          userId,
-          type: dto.type,
-          quantity: dto.quantity,
-          reason: dto.reason,
-          reference: dto.reference,
-        },
-      });
-
-      const productUpdated = await tx.product.update({
-        where: { id: product.id },
-        data: { stock: newStock },
-      });
-
-      const batchUpdated = batch
-        ? await tx.productBatch.update({
-            where: { id: batch.id },
-            data: { quantity: newBatchStock },
-          })
-        : null;
-
-      await this.audit.log(
-        {
-          userId,
-          action: 'OTHER',
-          entity: 'InventoryMovement',
-          entityId: movement.id,
-          newData: {
-            movement,
-            productStock: { from: product.stock, to: newStock },
-            ...(batch && {
-              batchStock: { from: batch.quantity, to: newBatchStock },
-            }),
-          },
-        },
-        tx,
-      );
-
-      await this.postInventoryMovement(
-        tx,
-        clinicId,
-        userId,
-        product,
-        movement,
-        dto,
-        newStock,
-        product.stock,
-      );
-
-      return {
-        success: true,
-        data: { movement, product: productUpdated, batch: batchUpdated },
-      };
+    const product = await tx.product.findFirst({
+      where: { id: dto.productId, clinicId },
     });
+    if (!product) throw new NotFoundException('Producto no encontrado');
+
+    let batch = null;
+    if (dto.batchId) {
+      batch = await tx.productBatch.findFirst({
+        where: { id: dto.batchId, productId: dto.productId },
+      });
+      if (!batch) {
+        throw new NotFoundException(
+          'El lote no existe o no pertenece al producto',
+        );
+      }
+    }
+
+    let newStock = product.stock;
+    let newBatchStock = batch?.quantity ?? 0;
+
+    switch (dto.type) {
+      case InventoryMovementType.IN:
+      case InventoryMovementType.RETURN:
+        newStock += dto.quantity;
+        if (batch) newBatchStock += dto.quantity;
+        break;
+      case InventoryMovementType.OUT:
+        newStock -= dto.quantity;
+        if (batch) newBatchStock -= dto.quantity;
+        break;
+      case InventoryMovementType.ADJUSTMENT:
+        newStock = dto.quantity;
+        if (batch) newBatchStock = dto.quantity;
+        break;
+      case InventoryMovementType.TRANSFER:
+        // Movimiento informativo entre ubicaciones: no altera stock neto.
+        break;
+      default:
+        throw new BadRequestException('Tipo de movimiento inválido');
+    }
+
+    if (newStock < 0) {
+      throw new ConflictException(
+        `Stock insuficiente de ${product.name} (disponible: ${product.stock})`,
+      );
+    }
+    if (batch && newBatchStock < 0) {
+      throw new ConflictException('Stock insuficiente en el lote');
+    }
+
+    const movement = await tx.inventoryMovement.create({
+      data: {
+        productId: dto.productId,
+        batchId: batch?.id,
+        userId,
+        type: dto.type,
+        quantity: dto.quantity,
+        reason: dto.reason,
+        reference: dto.reference,
+      },
+    });
+
+    const productUpdated = await tx.product.update({
+      where: { id: product.id },
+      data: { stock: newStock },
+    });
+
+    const batchUpdated = batch
+      ? await tx.productBatch.update({
+          where: { id: batch.id },
+          data: { quantity: newBatchStock },
+        })
+      : null;
+
+    await this.audit.log(
+      {
+        userId,
+        action: 'OTHER',
+        entity: 'InventoryMovement',
+        entityId: movement.id,
+        newData: {
+          movement,
+          productStock: { from: product.stock, to: newStock },
+          ...(batch && {
+            batchStock: { from: batch.quantity, to: newBatchStock },
+          }),
+        },
+      },
+      tx,
+    );
+
+    await this.postInventoryMovement(
+      tx,
+      clinicId,
+      userId,
+      product,
+      movement,
+      dto,
+      newStock,
+      product.stock,
+    );
+
+    return {
+      success: true,
+      data: { movement, product: productUpdated, batch: batchUpdated },
+    };
   }
 
   private async postInventoryMovement(

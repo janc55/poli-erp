@@ -7,5 +7,6 @@ import { AccountingModule } from '../accounting/accounting.module';
   imports: [AccountingModule],
   controllers: [InventoryController],
   providers: [InventoryService],
+  exports: [InventoryService],
 })
 export class InventoryModule {}

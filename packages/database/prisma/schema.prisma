@@ -875,6 +875,7 @@ model LabExamType {
   clinic             Clinic             @relation(fields: [clinicId], references: [id])
   serviceCatalogItem ServiceCatalogItem? @relation(fields: [serviceCatalogItemId], references: [id])
   analytes           LabExamAnalyte[]
+  supplies           LabExamSupply[]
   orderItems         LabOrderItem[]
   serviceOrderItems  ServiceOrderItem[]
 
@@ -907,6 +908,21 @@ model LabExamAnalyte {
   @@map("lab_exam_analytes")
 }
 
+model LabExamSupply {
+  id          String   @id @default(uuid())
+  examTypeId  String
+  productId   String
+  quantity    Int      @default(1)
+  createdAt   DateTime @default(now())
+
+  examType LabExamType @relation(fields: [examTypeId], references: [id], onDelete: Cascade)
+  product  Product     @relation(fields: [productId], references: [id])
+
+  @@unique([examTypeId, productId])
+  @@index([productId])
+  @@map("lab_exam_supplies")
+}
+
 model LabOrder {
   id                     String            @id @default(uuid())
   clinicId               String
@@ -925,6 +941,7 @@ model LabOrder {
   collectedAt            DateTime?
   collectedByUserId      String?
   collectionNotes        String?
+  suppliesConsumedAt     DateTime?
   validatedAt            DateTime?
   validatedByUserId      String?
   cancelledAt            DateTime?
@@ -1392,6 +1409,7 @@ model Product {
   movements         InventoryMovement[]
   prescriptionItems PrescriptionItem[]
   serviceOrderItems ServiceOrderItem[]
+  labExamSupplies   LabExamSupply[]
 
   @@unique([clinicId, code])
   @@index([clinicId, category])

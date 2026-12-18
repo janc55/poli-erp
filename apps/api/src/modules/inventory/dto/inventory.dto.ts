@@ -7,7 +7,7 @@ import {
   Min,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { InventoryMovementType } from '@poli-erp/database';
+import { InventoryMovementType, ProductCategory } from '@poli-erp/database';
 
 export class CreateProductDto {
   @ApiPropertyOptional({ description: 'Autogenerado si vacío' })
@@ -24,15 +24,9 @@ export class CreateProductDto {
   @IsString()
   description?: string;
 
-  @ApiProperty({ enum: [
-    'MEDICATION_GENERIC',
-    'MEDICATION_BRAND',
-    'MEDICATION_CONTROLLED',
-    'MEDICAL_SUPPLY',
-    'EQUIPMENT',
-    'OFFICE_SUPPLY',
-  ] })
-  category!: 'MEDICATION_GENERIC' | 'MEDICATION_BRAND' | 'MEDICATION_CONTROLLED' | 'MEDICAL_SUPPLY' | 'EQUIPMENT' | 'OFFICE_SUPPLY';
+  @ApiProperty({ enum: ProductCategory })
+  @IsEnum(ProductCategory)
+  category!: ProductCategory;
 
   @ApiPropertyOptional()
   @IsOptional()

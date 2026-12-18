@@ -266,6 +266,17 @@ export class LabAnalyteDto {
   sortOrder?: number;
 }
 
+export class LabExamSupplyDto {
+  @ApiProperty()
+  @IsString()
+  productId!: string;
+
+  @ApiProperty({ default: 1 })
+  @IsInt()
+  @Min(1)
+  quantity!: number;
+}
+
 export class CreateLabExamTypeDto {
   @ApiProperty()
   @IsString()
@@ -313,6 +324,13 @@ export class CreateLabExamTypeDto {
   @ValidateNested({ each: true })
   @Type(() => LabAnalyteDto)
   analytes!: LabAnalyteDto[];
+
+  @ApiPropertyOptional({ type: [LabExamSupplyDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => LabExamSupplyDto)
+  supplies?: LabExamSupplyDto[];
 }
 
 export class UpdateLabExamTypeDto extends PartialType(CreateLabExamTypeDto) {}
