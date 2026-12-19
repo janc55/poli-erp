@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Lock, Mail, Phone, ShieldCheck } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
+import { JsonLd } from '@/components/JsonLd';
 import { Breadcrumbs, PageHero } from '@/components/PageHero';
 import { siteConfig } from '@/content/site';
 
@@ -23,21 +24,21 @@ const sections = [
   {
     title: '2. Datos que recopilamos',
     body: [
-      'A través del formulario de reserva de citas recopilamos tu documento de identidad, nombres, apellidos, fecha de nacimiento, género, teléfono, correo electrónico y el motivo de consulta que decidas ingresar.',
+      'A través del formulario de solicitud de cita recopilamos tu documento de identidad, nombres, apellidos, fecha de nacimiento, género, teléfono, correo electrónico y el motivo de consulta que decidas ingresar.',
       'También podemos recopilar datos técnicos básicos de navegación necesarios para el funcionamiento y la seguridad del sitio, como dirección IP, tipo de navegador y registros de acceso.',
     ],
   },
   {
     title: '3. Finalidad del tratamiento',
     body: [
-      'Los datos proporcionados en la reserva se utilizan para registrar y gestionar tu cita médica, identificar tu historia de atención en el policonsultorio cuando ya eres paciente, enviarte la confirmación y recordatorios de la cita, y contactarte por teléfono o WhatsApp si es necesario coordinar tu atención.',
-      'Si ya contabas con un registro como paciente, los datos que ingreses en la reserva en línea no reemplazan ni modifican los datos de tu ficha existente.',
+      'Los datos proporcionados en la solicitud se utilizan para registrar y gestionar tu solicitud de cita médica, identificar tu historial de atención en el policonsultorio cuando ya eres paciente, contactarte para confirmar la disponibilidad y la cita, enviarte notificaciones relacionadas y coordinar tu atención.',
+      'Si ya contabas con un registro como paciente, los datos que ingreses en la solicitud en línea no reemplazan ni modifican los datos de tu ficha existente.',
     ],
   },
   {
     title: '4. Base de legitimación y consentimiento',
     body: [
-      'Al completar y enviar el formulario de reserva, otorgas tu consentimiento para el tratamiento de tus datos con las finalidades descritas. Puedes solicitar la actualización o eliminación de tus datos escribiendo a nuestros canales de contacto.',
+      'Al completar y enviar el formulario de solicitud, otorgas tu consentimiento para el tratamiento de tus datos con las finalidades descritas. Puedes solicitar la actualización o eliminación de tus datos escribiendo a nuestros canales de contacto.',
     ],
   },
   {
@@ -77,36 +78,46 @@ const sections = [
 export default function PrivacyPage() {
   return (
     <>
+      <JsonLd
+        data={{
+          '@context': 'https://schema.org',
+          '@type': 'WebPage',
+          name: `Política de privacidad | ${siteConfig.name}`,
+          url: `${siteConfig.url}/privacidad`,
+        }}
+      />
+
       <PageHero
-        eyebrow="Privacidad"
-        title="Política de privacidad"
-        description="Cómo cuidamos y tratamos los datos personales que compartes al usar nuestro sitio web y reservar una cita."
+        title={
+          <>
+            Política de <span className="text-brand-600">privacidad.</span>
+          </>
+        }
+        description="Cómo cuidamos y tratamos los datos personales que compartes al usar nuestro sitio web y enviar una solicitud de cita."
       >
         <Breadcrumbs items={[{ label: 'Privacidad' }]} />
       </PageHero>
 
-      <section className="py-14 sm:py-20">
-        <div className="mx-auto grid w-full max-w-7xl gap-8 px-4 sm:px-6 lg:grid-cols-[1fr_300px] lg:px-8">
-          <article className="rounded-2xl border border-ink-100 bg-white p-6 shadow-sm sm:p-9">
-            <div className="flex items-start gap-3 rounded-xl border border-brand-100 bg-brand-50/60 p-4 text-sm leading-relaxed text-ink-700">
-              <ShieldCheck
-                className="mt-0.5 h-5 w-5 shrink-0 text-brand-700"
-                aria-hidden="true"
-              />
-              <p>
-                Tu privacidad es importante para nosotros. Esta política explica
-                qué datos recopilamos, con qué finalidad y cómo puedes ejercer tus
-                derechos.
+      <section className="bg-paper py-14 sm:py-20">
+        <div className="mx-auto grid w-full max-w-[1400px] gap-10 px-4 sm:px-6 lg:grid-cols-[1fr_320px] lg:gap-16 lg:px-10">
+          <article className="reveal max-w-3xl">
+            <div className="rounded-2xl border border-brand-100 bg-brand-50 p-6 sm:p-7">
+              <h2 className="font-display text-xl font-semibold tracking-[-0.02em] text-brand-800">
+                Tu privacidad es importante para nosotros.
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-ink">
+                Esta política explica qué datos recopilamos, con qué finalidad y
+                cómo puedes ejercer tus derechos.
               </p>
             </div>
 
-            <div className="mt-8 space-y-8">
+            <div className="mt-10 space-y-10">
               {sections.map((section) => (
                 <section key={section.title}>
-                  <h2 className="font-display text-xl font-semibold text-ink-900">
+                  <h2 className="font-display text-xl font-semibold leading-snug tracking-[-0.025em] text-ink sm:text-2xl">
                     {section.title}
                   </h2>
-                  <div className="mt-3 space-y-3 text-sm leading-relaxed text-ink-600 sm:text-[15px]">
+                  <div className="mt-3 space-y-3 text-[15px] leading-relaxed text-ink-600 sm:text-base">
                     {section.body.map((paragraph) => (
                       <p key={paragraph}>{paragraph}</p>
                     ))}
@@ -116,55 +127,47 @@ export default function PrivacyPage() {
             </div>
           </article>
 
-          <aside className="space-y-5">
-            <div className="rounded-2xl border border-ink-100 bg-white p-6 shadow-sm">
-              <h2 className="font-display text-lg font-semibold text-ink-900">
+          <aside className="reveal self-start lg:sticky lg:top-28">
+            <div className="rounded-2xl border border-ink/10 bg-mist p-6">
+              <h2 className="font-display text-xl font-semibold tracking-[-0.02em] text-ink">
                 Contacto de privacidad
               </h2>
-              <ul className="mt-4 space-y-3.5 text-sm text-ink-600">
-                <li className="flex items-start gap-2.5">
-                  <Mail
-                    className="mt-0.5 h-4 w-4 shrink-0 text-brand-600"
-                    aria-hidden="true"
-                  />
-                  <a
-                    href={`mailto:${siteConfig.email}`}
-                    className="break-all hover:text-brand-700"
-                  >
-                    {siteConfig.email}
-                  </a>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <Phone
-                    className="mt-0.5 h-4 w-4 shrink-0 text-brand-600"
-                    aria-hidden="true"
-                  />
-                  <a
-                    href={`tel:+${siteConfig.whatsapp.slice(0, 3)}${siteConfig.phone}`}
-                    className="hover:text-brand-700"
-                  >
-                    {siteConfig.phoneDisplay}
-                  </a>
-                </li>
-              </ul>
-              <Link
-                href="/contacto"
-                className="mt-5 inline-flex text-sm font-semibold text-brand-700 hover:text-brand-800"
-              >
-                Ir a contacto
-              </Link>
-            </div>
-
-            <div className="rounded-2xl bg-ink-900 p-6 text-white">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-brand-200">
-                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                Datos clínicos
-              </div>
-              <p className="mt-3 text-sm leading-relaxed text-ink-300">
-                No compartas resultados médicos, diagnósticos ni información
-                clínica sensible mediante formularios web o redes sociales.
+              <p className="mt-4 text-xs font-bold uppercase tracking-[0.14em] text-ink-600">
+                Correo
               </p>
-            </div>
+              <a
+                href={`mailto:${siteConfig.email}`}
+                className="mt-1 block break-all text-sm font-semibold text-ink hover:text-brand-700"
+                >
+                  {siteConfig.email}
+                </a>
+                <p className="mt-5 text-xs font-bold uppercase tracking-[0.14em] text-ink">
+                  Teléfono
+                </p>
+                <a
+                  href={`tel:+${siteConfig.whatsapp.slice(0, 3)}${siteConfig.phone}`}
+                  className="mt-1 block text-sm font-semibold text-ink hover:text-brand-700"
+                >
+                  {siteConfig.phoneDisplay}
+                </a>
+                <Link
+                  href="/contacto"
+                  className="link-underline mt-6 inline-flex items-center gap-1.5 text-sm font-bold text-ink hover:text-brand-700"
+                >
+                  Ir a contacto
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              </div>
+
+              <div className="on-brand mt-5 rounded-2xl bg-gradient-to-br from-brand-800 to-brand-600 p-6 text-white">
+                <h2 className="font-display text-lg font-semibold tracking-[-0.02em]">
+                  Datos clínicos
+                </h2>
+                <p className="mt-2 text-sm leading-relaxed text-white">
+                  No compartas resultados médicos, diagnósticos ni información
+                  clínica sensible mediante formularios web o redes sociales.
+                </p>
+              </div>
           </aside>
         </div>
       </section>

@@ -291,7 +291,7 @@ export const faqs = [
   {
     question: '¿Cómo puedo agendar una cita?',
     answer:
-      'Puedes reservar en línea desde la página de citas, eligiendo especialidad, médico, fecha y horario disponible. También puedes escribirnos por WhatsApp o llamarnos durante el horario de atención.',
+      'Puedes enviar tu solicitud en línea desde la página de citas, eligiendo especialidad, médico, fecha y horario disponible. El personal de recepción revisa y confirma la cita por correo o WhatsApp. También puedes escribirnos por WhatsApp o llamarnos durante el horario de atención.',
   },
   {
     question: '¿Qué necesito llevar el día de mi cita?',
@@ -311,7 +311,7 @@ export const faqs = [
   {
     question: '¿Atienden emergencias?',
     answer:
-      'Nuestro sitio permite reservar consultas y solicitar información. Si tienes una emergencia que comprometa tu vida, acude al servicio de emergencias más cercano.',
+      'Nuestro sitio permite solicitar citas y pedir información. Si tienes una emergencia que comprometa tu vida, acude al servicio de emergencias más cercano.',
   },
   {
     question: '¿Puedo solicitar estudios de laboratorio sin orden médica?',

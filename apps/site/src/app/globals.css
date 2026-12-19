@@ -4,54 +4,251 @@
 
 :root {
   color-scheme: light;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 html {
   scroll-behavior: smooth;
+  scroll-padding-top: 88px;
+  background: #ffffff;
 }
 
 body {
-  @apply bg-cream text-ink-700 antialiased;
+  @apply bg-paper font-sans text-ink antialiased;
   text-rendering: optimizeLegibility;
+  overflow-x: clip;
 }
 
 ::selection {
-  background: rgba(200, 32, 34, 0.18);
+  background: #c82022;
+  color: #ffffff;
 }
 
-details[open] .faq-chevron {
-  transform: rotate(180deg);
+:where(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid #c82022;
+  outline-offset: 3px;
 }
 
-/* Reveal progresivo con animación ligada al scroll. Sin JS y solo si el navegador lo soporta. */
-.reveal {
-  opacity: 1;
+.on-brand :where(a, button, input, select, textarea, summary):focus-visible {
+  outline-color: #ffffff;
 }
 
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .reveal {
-      animation: reveal-up linear both;
-      animation-timeline: view();
-      animation-range: entry 0% entry 85%;
-    }
+/* Scrollbar de marca */
+@supports selector(::-webkit-scrollbar) {
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #f5f5f5;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #c82022;
+    border: 2px solid #f5f5f5;
   }
 }
 
-@keyframes reveal-up {
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* ── Entrada del hero ───────────────────────────────────────────── */
+.hero-line {
+  display: block;
+  overflow: hidden;
+  padding-bottom: 0.09em;
+  margin-bottom: -0.09em;
+}
+.hero-line > span {
+  display: block;
+  animation: heroLine 0.95s var(--ease-out-expo) both;
+  animation-delay: var(--delay, 0ms);
+}
+.hero-photo {
+  animation: heroPhoto 1.15s var(--ease-out-expo) 0.18s both;
+}
+.hero-rise {
+  animation: heroRise 0.8s var(--ease-out-expo) 0.48s both;
+}
+.hero-seal {
+  animation: stampSettle 0.85s var(--ease-out-expo) 0.85s both;
+}
+
+@keyframes heroLine {
+  from {
+    transform: translate3d(0, 108%, 0) rotate(1.6deg);
+  }
+  to {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+}
+@keyframes heroPhoto {
   from {
     opacity: 0;
-    transform: translateY(18px);
+    transform: translate3d(28px, 28px, 0) scale(1.04);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
+}
+@keyframes heroRise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 22px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+@keyframes stampSettle {
+  from {
+    opacity: 0;
+    transform: scale(1.35) rotate(-18deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+/* ── Marquesina de servicios ────────────────────────────────────── */
+.ticker-track {
+  display: flex;
+  width: max-content;
+  animation: marquee 34s linear infinite;
+}
+.ticker-slow {
+  animation-duration: 52s;
+}
+.ticker-viewport:hover .ticker-track,
+.ticker-viewport:focus-within .ticker-track {
+  animation-play-state: paused;
+}
+
+@keyframes marquee {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+/* ── Revelado al hacer scroll (mejora progresiva) ───────────────── */
+.reveal {
+  opacity: 1;
+  transform: none;
+}
+.motion-ready .reveal {
+  opacity: 0;
+  transform: translate3d(0, 26px, 0);
+  transition:
+    opacity 0.75s var(--ease-out-expo),
+    transform 0.75s var(--ease-out-expo);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+.motion-ready .reveal.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+/* ── Línea de pulso ─────────────────────────────────────────────── */
+.pulse-line {
+  stroke-dasharray: 120;
+  stroke-dashoffset: 0;
+}
+.pulse-anim {
+  animation: pulseDash 3.2s linear infinite;
+}
+
+@keyframes pulseDash {
+  from {
+    stroke-dashoffset: 120;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* ── Borde perforado de pase / ticket ───────────────────────────── */
+.pass-notch {
+  position: relative;
+}
+.pass-notch::before,
+.pass-notch::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--notch-color, #f5f5f5);
+  transform: translateY(-50%);
+}
+.pass-notch::before {
+  left: -11px;
+}
+.pass-notch::after {
+  right: -11px;
+}
+
+/* Enlace con subrayado animado */
+.link-underline {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-position: 0 100%;
+  background-repeat: no-repeat;
+  background-size: 0% 2px;
+  transition: background-size 0.35s var(--ease-out-expo);
+}
+.link-underline:hover,
+.link-underline:focus-visible {
+  background-size: 100% 2px;
+}
+
+details > summary {
+  list-style: none;
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}
+details[open] .faq-sign {
+  transform: rotate(45deg);
 }
 
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+  .hero-line > span,
+  .hero-photo,
+  .hero-rise,
+  .hero-seal {
+    animation: none !important;
+  }
+  .ticker-track {
+    animation: none !important;
+  }
+  .ticker-viewport {
+    overflow-x: auto;
+  }
+  .ticker-clone {
+    display: none;
+  }
+  .pulse-anim {
+    animation: none !important;
+  }
+  .motion-ready .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  .link-underline {
+    transition: none;
   }
   *,
   *::before,
@@ -61,16 +258,4 @@ details[open] .faq-chevron {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-}
-
-/* Fondo decorativo de puntos y gradientes de marca */
-.brand-grid {
-  background-image:
-    linear-gradient(to right, rgba(200, 32, 34, 0.06) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(200, 32, 34, 0.06) 1px, transparent 1px);
-  background-size: 48px 48px;
-}
-
-.text-balance {
-  text-wrap: balance;
 }

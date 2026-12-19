@@ -44,6 +44,7 @@ NEXT_PUBLIC_ERP_URL="http://localhost:3000"
 - La reserva usa `/api/public/booking/specialties`, `/doctors`, `/availability` y `POST /appointments`.
 - Solo aparecen especialidades activas con médicos activos asignados y horarios configurados. En desarrollo, el seed asigna un médico demo a Traumatología.
 - La API debe permitir el origen del sitio en `CORS_ORIGIN` para las llamadas del navegador en el wizard de reserva.
+- La dirección visual (clara, roja y fotográfica, sin negro dominante) está documentada en `DESIGN.md`; las fotos, sus nombres y cómo cargarlas están en `IMAGES.md`.
 
 ## Calidad
 

@@ -240,6 +240,10 @@ export class PublicBookingService {
           doctorId,
           dateTime: { gte: dayBounds.start, lt: dayBounds.end },
           status: { not: AppointmentStatus.CANCELLED },
+          NOT: {
+            status: AppointmentStatus.SCHEDULED,
+            bookedOnline: true,
+          },
         },
         select: { id: true, dateTime: true, duration: true },
       }),
@@ -394,6 +398,21 @@ export class PublicBookingService {
         });
       }
 
+      const pendingCount = await tx.appointment.count({
+        where: {
+          clinicId: clinic.id,
+          patientId: patient.id,
+          status: AppointmentStatus.SCHEDULED,
+          bookedOnline: true,
+          dateTime: { gte: new Date() },
+        },
+      });
+      if (pendingCount >= 2) {
+        throw new BadRequestException(
+          'Ya tienes 2 solicitudes de cita pendientes de confirmación. Espera el contacto de recepción o comunícate al 252-71110.',
+        );
+      }
+
       const duplicate = await tx.appointment.findFirst({
         where: {
           clinicId: clinic.id,
@@ -405,7 +424,7 @@ export class PublicBookingService {
       });
       if (duplicate) {
         throw new ConflictException(
-          'Ya tienes una cita registrada en ese mismo horario.',
+          'Ya tienes una cita o solicitud registrada en ese mismo horario.',
         );
       }
 
@@ -417,10 +436,10 @@ export class PublicBookingService {
           specialtyId: dto.specialtyId,
           dateTime: requestedDate,
           duration: slot.duration,
-          status: AppointmentStatus.CONFIRMED,
+          status: AppointmentStatus.SCHEDULED,
           type: AppointmentType.IN_PERSON,
-          reason: dto.reason?.trim() || 'Reserva en línea',
-          notes: 'Reservada desde el sitio web',
+          reason: dto.reason?.trim() || 'Solicitud de cita en línea',
+          notes: 'Solicitud de cita desde el sitio web; pendiente de confirmación',
           bookedOnline: true,
         },
         include: {
@@ -440,6 +459,8 @@ export class PublicBookingService {
         dateTime: appointment.dateTime,
         duration: appointment.duration,
         status: appointment.status,
+        requiresConfirmation: true,
+        code: appointment.id.slice(0, 8).toUpperCase(),
         doctorName: `${doctor.firstName} ${doctor.lastName}`.trim(),
         specialtyName: appointment.specialty.name,
         patientName:

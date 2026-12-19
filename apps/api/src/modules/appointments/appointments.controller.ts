@@ -117,6 +117,6 @@ export class AppointmentsController {
   @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.RECEPTION, Role.NURSE)
   @RequirePermissions('appointments:write')
   confirm(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.service.confirm(user.clinicId, id);
+    return this.service.confirm(user.clinicId, id, user.id);
   }
 }

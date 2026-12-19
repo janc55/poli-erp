@@ -31,7 +31,7 @@ export class PublicBookingController {
   }
 
   @Post('appointments')
-  @Throttle({ default: { ttl: 60_000, limit: 8 } })
+  @Throttle({ default: { ttl: 600_000, limit: 6 } })
   book(@Body() dto: CreatePublicBookingDto) {
     return this.service.book(dto);
   }

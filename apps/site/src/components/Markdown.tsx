@@ -22,7 +22,7 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
     const key = `${keyPrefix}-${index}`;
     if (match[1] !== undefined) {
       nodes.push(
-        <strong key={key} className="font-semibold text-ink-900">
+        <strong key={key} className="font-bold text-ink">
           {match[1]}
         </strong>,
       );
@@ -34,7 +34,7 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
           key={key}
           href={href}
           {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-          className="font-medium text-brand-700 underline decoration-brand-200 underline-offset-2 hover:text-brand-800"
+          className="font-semibold text-brand-700 underline decoration-brand-300 underline-offset-4 hover:text-brand-800"
         >
           {match[2]}
         </a>,
@@ -43,7 +43,7 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
       nodes.push(
         <code
           key={key}
-          className="rounded bg-ink-100 px-1.5 py-0.5 font-mono text-[0.9em] text-ink-800"
+          className="rounded bg-mist px-1.5 py-0.5 font-mono text-[0.9em] text-ink"
         >
           {match[4]}
         </code>,
@@ -71,7 +71,10 @@ export function Markdown({ content }: { content: string }) {
 
     if (line.startsWith('### ')) {
       blocks.push(
-        <h3 key={key++} className="mt-7 font-display text-xl font-semibold text-ink-900">
+        <h3
+          key={key++}
+          className="mt-9 font-display text-xl font-semibold tracking-[-0.02em] text-ink sm:text-2xl"
+        >
           {renderInline(line.slice(4), `h3-${key}`)}
         </h3>,
       );
@@ -80,7 +83,10 @@ export function Markdown({ content }: { content: string }) {
     }
     if (line.startsWith('## ')) {
       blocks.push(
-        <h2 key={key++} className="mt-9 font-display text-2xl font-semibold text-ink-900">
+        <h2
+          key={key++}
+          className="mt-12 font-display text-[clamp(1.7rem,2.8vw,2.4rem)] font-semibold leading-tight tracking-[-0.03em] text-ink"
+        >
           {renderInline(line.slice(3), `h2-${key}`)}
         </h2>,
       );
@@ -89,7 +95,10 @@ export function Markdown({ content }: { content: string }) {
     }
     if (line.startsWith('# ')) {
       blocks.push(
-        <h2 key={key++} className="mt-9 font-display text-3xl font-semibold text-ink-900">
+        <h2
+          key={key++}
+          className="mt-12 font-display text-[clamp(1.9rem,3.2vw,2.7rem)] font-semibold leading-tight tracking-[-0.03em] text-ink"
+        >
           {renderInline(line.slice(2), `h1-${key}`)}
         </h2>,
       );
@@ -105,7 +114,7 @@ export function Markdown({ content }: { content: string }) {
       blocks.push(
         <blockquote
           key={key++}
-          className="my-5 border-l-4 border-brand-300 bg-brand-50/60 px-4 py-3 text-ink-700"
+          className="my-7 rounded-r-xl bg-brand-600 px-5 py-4 font-display text-xl font-semibold leading-snug tracking-[-0.02em] text-white"
         >
           {renderInline(quote.join(' '), `quote-${key}`)}
         </blockquote>,
@@ -119,10 +128,14 @@ export function Markdown({ content }: { content: string }) {
         index += 1;
       }
       blocks.push(
-        <ul key={key++} className="my-4 space-y-2 pl-5 text-ink-700">
+        <ul key={key++} className="my-6 space-y-3 text-base text-ink-700 sm:text-lg">
           {items.map((item, itemIndex) => (
-            <li key={itemIndex} className="list-disc marker:text-brand-500">
-              {renderInline(item, `ul-${key}-${itemIndex}`)}
+            <li key={itemIndex} className="flex items-start gap-3">
+              <span
+                aria-hidden="true"
+                className="mt-2.5 h-2 w-2 shrink-0 rounded-sm bg-brand-600"
+              />
+              <span>{renderInline(item, `ul-${key}-${itemIndex}`)}</span>
             </li>
           ))}
         </ul>,
@@ -136,10 +149,13 @@ export function Markdown({ content }: { content: string }) {
         index += 1;
       }
       blocks.push(
-        <ol key={key++} className="my-4 space-y-2 pl-5 text-ink-700">
+        <ol key={key++} className="my-6 space-y-3 text-base text-ink-700 sm:text-lg">
           {items.map((item, itemIndex) => (
-            <li key={itemIndex} className="list-decimal marker:font-medium marker:text-brand-600">
-              {renderInline(item, `ol-${key}-${itemIndex}`)}
+            <li key={itemIndex} className="flex items-start gap-3">
+              <span className="mt-0.5 w-6 shrink-0 text-sm font-bold tabular-nums text-brand-600">
+                {String(itemIndex + 1).padStart(2, '0')}
+              </span>
+              <span>{renderInline(item, `ol-${key}-${itemIndex}`)}</span>
             </li>
           ))}
         </ol>,
@@ -157,11 +173,11 @@ export function Markdown({ content }: { content: string }) {
       index += 1;
     }
     blocks.push(
-      <p key={key++} className="my-4 leading-relaxed text-ink-600">
+      <p key={key++} className="my-5 text-base leading-[1.8] text-ink-600 sm:text-lg">
         {renderInline(paragraph.join(' '), `p-${key}`)}
       </p>,
     );
   }
 
-  return <div className="text-[15px] sm:text-base">{blocks}</div>;
+  return <div>{blocks}</div>;
 }

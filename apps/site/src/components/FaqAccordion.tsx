@@ -1,19 +1,27 @@
-import { ChevronDown } from 'lucide-react';
 import { faqs } from '@/content/services';
 
-export function FaqAccordion({ items = faqs }: { items?: Array<{ question: string; answer: string }> }) {
+export function FaqAccordion({
+  items = faqs,
+}: {
+  items?: Array<{ question: string; answer: string }>;
+}) {
   return (
-    <div className="divide-y divide-ink-100 overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-soft">
+    <div className="border-t border-ink/10">
       {items.map((item) => (
-        <details key={item.question} className="group px-5 py-4 sm:px-6">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-left font-medium text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 [&::-webkit-details-marker]:hidden">
+        <details key={item.question} className="group border-b border-ink/10">
+          <summary className="flex cursor-pointer items-center justify-between gap-5 py-5 font-display text-lg font-semibold leading-snug tracking-[-0.02em] text-ink transition-colors duration-200 hover:text-brand-700 sm:py-6 sm:text-2xl">
             {item.question}
-            <ChevronDown
-              className="faq-chevron h-4 w-4 shrink-0 text-brand-600 transition-transform duration-200 motion-reduce:transition-none"
+            <span
               aria-hidden="true"
-            />
+              className="faq-sign relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-ink/15 transition-transform duration-300 motion-reduce:transition-none"
+            >
+              <span className="absolute h-[2px] w-3.5 bg-current" />
+              <span className="absolute h-3.5 w-[2px] bg-current" />
+            </span>
           </summary>
-          <p className="mt-3 text-sm leading-relaxed text-ink-600">{item.answer}</p>
+          <p className="max-w-2xl pb-6 pr-8 text-[15px] leading-relaxed text-ink-600">
+            {item.answer}
+          </p>
         </details>
       ))}
     </div>

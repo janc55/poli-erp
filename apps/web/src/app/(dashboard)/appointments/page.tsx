@@ -36,6 +36,7 @@ interface Appointment {
   endTime?: string;
   duration?: number;
   status?: string;
+  bookedOnline?: boolean;
   reason?: string;
   notes?: string;
   type?: 'IN_PERSON' | 'TELEMEDICINE' | string;
@@ -679,6 +680,7 @@ function AppointmentsContent() {
   const [notesTarget, setNotesTarget] = useState<null | { kind: 'complete' | 'noShow'; item: Appointment }>(null);
 
   const [loading, setLoading] = useState<Record<string, boolean>>({});
+  const [actionError, setActionError] = useState<string | null>(null);
   const lastDataRef = useRef<Record<string, string>>({});
 
   // polling
@@ -778,6 +780,7 @@ function AppointmentsContent() {
   // ─── Actions ─────────────────────────────────────────────────────
   async function actConfirm(a: Appointment) {
     setLoading((p) => ({ ...p, [a.id]: true }));
+    setActionError(null);
     try {
       await api.appointments.confirm(a.id);
       setConfirmation({
@@ -794,7 +797,7 @@ function AppointmentsContent() {
       await refreshPolling();
       if (tab === 'todas') fetchAll();
     } catch (e) {
-      console.error(e);
+      setActionError(e instanceof Error ? e.message : 'No se pudo confirmar la cita');
     } finally {
       setLoading((p) => ({ ...p, [a.id]: false }));
     }
@@ -907,6 +910,12 @@ function AppointmentsContent() {
           ) : null}
         </div>
       </div>
+
+      {actionError ? (
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {actionError}
+        </div>
+      ) : null}
 
       {/* Stats */}
       <div className="grid gap-4 sm:grid-cols-3">
@@ -1232,7 +1241,14 @@ function AppointmentTable({
               <td className="whitespace-nowrap px-5 py-3 text-slate-700">{doctorName(a)}</td>
               <td className="px-5 py-3 text-slate-700">{a.specialty?.name ?? '—'}</td>
               <td className="px-5 py-3 text-slate-700">{roomName(a)}</td>
-              <td className="px-5 py-3"><StatusBadge status={a.status} /></td>
+              <td className="px-5 py-3">
+                <StatusBadge status={a.status} />
+                {a.status === 'SCHEDULED' && a.bookedOnline ? (
+                  <span className="ml-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                    Web · por confirmar
+                  </span>
+                ) : null}
+              </td>
               <td className="px-5 py-3">
                 {hasAnyRole(userRole, APPOINTMENT_WRITE_ROLES) ? (
                   <div className="flex flex-wrap justify-end gap-1">

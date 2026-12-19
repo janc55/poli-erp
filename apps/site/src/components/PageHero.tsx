@@ -11,12 +11,7 @@ export function Breadcrumbs({
 }) {
   const base = siteConfig.url.replace(/\/$/, '');
   const itemListElement = [
-    {
-      '@type': 'ListItem',
-      position: 1,
-      name: 'Inicio',
-      item: `${base}/`,
-    },
+    { '@type': 'ListItem', position: 1, name: 'Inicio', item: `${base}/` },
     ...items.map((item, index) => ({
       '@type': 'ListItem',
       position: index + 2,
@@ -34,25 +29,25 @@ export function Breadcrumbs({
           itemListElement,
         }}
       />
-      <nav aria-label="Ruta de navegación" className="text-sm text-ink-500">
+      <nav aria-label="Ruta de navegación" className="text-sm text-ink">
         <ol className="flex flex-wrap items-center gap-1.5">
           <li>
-            <Link href="/" className="hover:text-brand-700">
+            <Link href="/" className="transition-colors hover:text-brand-700">
               Inicio
             </Link>
           </li>
           {items.map((item) => (
             <li key={item.label} className="flex items-center gap-1.5">
-              <ChevronRight
-                className="h-3.5 w-3.5 text-ink-300"
-                aria-hidden="true"
-              />
+              <ChevronRight className="h-3.5 w-3.5 text-brand-300" aria-hidden="true" />
               {item.href ? (
-                <Link href={item.href} className="hover:text-brand-700">
+                <Link
+                  href={item.href}
+                  className="transition-colors hover:text-brand-700"
+                >
                   {item.label}
                 </Link>
               ) : (
-                <span aria-current="page" className="text-ink-700">
+                <span aria-current="page" className="font-semibold text-brand-700">
                   {item.label}
                 </span>
               )}
@@ -65,41 +60,59 @@ export function Breadcrumbs({
 }
 
 export function PageHero({
-  eyebrow,
   title,
   description,
   children,
+  meta,
 }: {
-  eyebrow?: string;
-  title: string;
+  title: ReactNode;
   description?: string;
   children?: ReactNode;
+  meta?: ReactNode;
 }) {
   return (
-    <section className="relative overflow-hidden border-b border-ink-100 bg-cream">
-      <div
-        className="pointer-events-none absolute -right-28 -top-40 h-96 w-96 rounded-full bg-brand-100/70 blur-3xl"
+    <section className="relative isolate overflow-hidden border-b border-ink/10 bg-mist">
+      <span
         aria-hidden="true"
-      />
+        className="pointer-events-none absolute -right-6 top-1/2 -z-10 -translate-y-1/2 select-none font-display text-[26rem] font-semibold leading-none text-brand-600/[0.055]"
+      >
+        +
+      </span>
       <div
-        className="pointer-events-none absolute -bottom-44 left-1/4 h-80 w-80 rounded-full bg-brand-50 blur-3xl"
         aria-hidden="true"
+        className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-brand-800 via-brand-500 to-brand-200"
       />
-      <div className="relative mx-auto w-full max-w-7xl px-4 pb-14 pt-8 sm:px-6 sm:pb-16 sm:pt-10 lg:px-8">
-        {children ? <div className="mb-6">{children}</div> : null}
-        {eyebrow ? (
-          <p className="mb-3 inline-flex rounded-full border border-brand-200 bg-white/70 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">
-            {eyebrow}
-          </p>
-        ) : null}
-        <h1 className="max-w-3xl font-display text-4xl font-semibold leading-[1.08] tracking-tight text-ink-900 sm:text-5xl">
-          {title}
-        </h1>
-        {description ? (
-          <p className="mt-5 max-w-2xl text-base leading-relaxed text-ink-600 sm:text-lg">
-            {description}
-          </p>
-        ) : null}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 640 120"
+        fill="none"
+        className="pointer-events-none absolute bottom-0 right-0 -z-10 h-24 w-[38rem] max-w-[65%] opacity-40"
+      >
+        <path
+          d="M0 78h104l16-28 22 54 22-88 20 62h96l14-20 18 36 24-62 18 46h286"
+          stroke="#C82022"
+          strokeWidth="2"
+          pathLength={120}
+          className="pulse-line pulse-anim"
+        />
+      </svg>
+      <div className="relative mx-auto w-full max-w-[1400px] px-4 pb-12 pt-7 sm:px-6 sm:pb-16 sm:pt-9 lg:px-10 lg:pb-20">
+        {children ? <div className="mb-9">{children}</div> : null}
+        <div className="grid gap-7 lg:grid-cols-[1fr_360px] lg:items-end">
+          <h1 className="max-w-5xl text-balance font-display text-[clamp(2.65rem,6.4vw,5.5rem)] font-semibold leading-[0.9] tracking-[-0.04em] text-ink">
+            {title}
+          </h1>
+          {description ? (
+            <div className="max-w-md lg:pb-1.5">
+              <p className="text-base leading-relaxed text-ink sm:text-lg">
+                {description}
+              </p>
+              {meta ? <div className="mt-5">{meta}</div> : null}
+            </div>
+          ) : meta ? (
+            <div>{meta}</div>
+          ) : null}
+        </div>
       </div>
     </section>
   );

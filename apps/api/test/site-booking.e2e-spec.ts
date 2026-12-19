@@ -39,6 +39,7 @@ describe('Sitio público y reserva en línea (E2E)', () => {
 
   const notificationsMock = {
     onAppointmentCreated: jest.fn().mockResolvedValue(undefined),
+    onAppointmentConfirmed: jest.fn().mockResolvedValue(undefined),
   };
 
   function server() {
@@ -191,6 +192,7 @@ describe('Sitio público y reserva en línea (E2E)', () => {
 
   beforeEach(() => {
     notificationsMock.onAppointmentCreated.mockClear();
+    notificationsMock.onAppointmentConfirmed.mockClear();
   });
 
   it('expone especialidades y médicos públicos activos, incluida Traumatología', async () => {
@@ -410,7 +412,7 @@ describe('Sitio público y reserva en línea (E2E)', () => {
       .expect(403);
   });
 
-  it('reserva una cita en línea, crea el paciente y dispara la notificación', async () => {
+  it('reserva como solicitud pendiente y recepción confirma sin permitir doble cita', async () => {
     const { slot } = await findOpenSlot();
     const dni = `T${stamp}`.slice(0, 18);
     const email = `publico.${stamp}@example.com`;
@@ -433,18 +435,21 @@ describe('Sitio público y reserva en línea (E2E)', () => {
       .expect(201);
 
     expect(response.body.success).toBe(true);
-    expect(response.body.data.status).toBe(AppointmentStatus.CONFIRMED);
+    expect(response.body.data.status).toBe(AppointmentStatus.SCHEDULED);
+    expect(response.body.data.requiresConfirmation).toBe(true);
+    expect(response.body.data.code).toHaveLength(8);
     expect(response.body.data.id).toBeTruthy();
-    tracked.appointmentIds.push(response.body.data.id);
+    const appointmentId = response.body.data.id as string;
+    tracked.appointmentIds.push(appointmentId);
 
     const appointment = await prisma.appointment.findUniqueOrThrow({
-      where: { id: response.body.data.id },
+      where: { id: appointmentId },
       include: { patient: true },
     });
     tracked.patientIds.push(appointment.patientId);
 
     expect(appointment.bookedOnline).toBe(true);
-    expect(appointment.status).toBe(AppointmentStatus.CONFIRMED);
+    expect(appointment.status).toBe(AppointmentStatus.SCHEDULED);
     expect(appointment.reason).toBe('Dolor lumbar de prueba');
     expect(appointment.patient.dni).toBe(dni);
     expect(appointment.patient.email).toBe(email);
@@ -455,24 +460,41 @@ describe('Sitio público y reserva en línea (E2E)', () => {
       appointment.id,
     );
 
-    const refreshed = await request(server())
+    const dateKey = zonedParts(
+      new Date(appointment.dateTime),
+      clinicTimezone,
+    ).dateKey;
+    const availabilityWithPending = await request(server())
       .get('/api/public/booking/availability')
-      .query({
-        doctorId: traumaDoctorId,
-        date: zonedParts(
-          new Date(appointment.dateTime),
-          clinicTimezone,
-        ).dateKey,
-      })
+      .query({ doctorId: traumaDoctorId, date: dateKey })
       .expect(200);
     expect(
-      (refreshed.body.data.slots as Array<{ dateTime: string }>).some(
-        (item) => item.dateTime === slot.dateTime,
-      ),
-    ).toBe(false);
+      (
+        availabilityWithPending.body.data.slots as Array<{
+          dateTime: string;
+        }>
+      ).some((item) => item.dateTime === slot.dateTime),
+    ).toBe(true);
 
-    // El mismo horario ya no puede reservarse.
+    // El mismo paciente no puede duplicar su solicitud en el mismo horario.
     await request(server())
+      .post('/api/public/booking/appointments')
+      .send({
+        doctorId: traumaDoctorId,
+        specialtyId: traumaSpecialtyId,
+        dateTime: slot.dateTime,
+        dni,
+        firstName: 'Andrea',
+        lastName: 'Quispe',
+        birthDate: '1992-04-18T12:00:00.000Z',
+        gender: Gender.FEMALE,
+        phone: '71234567',
+        email,
+      })
+      .expect(409);
+
+    // Otro paciente puede solicitar el mismo horario mientras está pendiente.
+    const competing = await request(server())
       .post('/api/public/booking/appointments')
       .send({
         doctorId: traumaDoctorId,
@@ -486,7 +508,46 @@ describe('Sitio público y reserva en línea (E2E)', () => {
         phone: '70000001',
         email: `otro.${stamp}@example.com`,
       })
+      .expect(201);
+    expect(competing.body.data.status).toBe(AppointmentStatus.SCHEDULED);
+    tracked.appointmentIds.push(competing.body.data.id);
+    const competingAppointment = await prisma.appointment.findUniqueOrThrow({
+      where: { id: competing.body.data.id },
+    });
+    tracked.patientIds.push(competingAppointment.patientId);
+
+    // Recepción confirma la primera solicitud.
+    const confirmed = await request(server())
+      .post(`/api/appointments/${appointmentId}/confirm`)
+      .set('Authorization', `Bearer ${receptionToken}`)
+      .expect(201);
+    expect(confirmed.body.data.status).toBe(AppointmentStatus.CONFIRMED);
+    expect(notificationsMock.onAppointmentConfirmed).toHaveBeenCalledWith(
+      appointmentId,
+    );
+
+    // La segunda solicitud ya no puede confirmarse en el mismo horario.
+    await request(server())
+      .post(`/api/appointments/${competing.body.data.id}/confirm`)
+      .set('Authorization', `Bearer ${receptionToken}`)
       .expect(409);
+    const stillPending = await prisma.appointment.findUniqueOrThrow({
+      where: { id: competing.body.data.id },
+    });
+    expect(stillPending.status).toBe(AppointmentStatus.SCHEDULED);
+
+    const refreshed = await request(server())
+      .get('/api/public/booking/availability')
+      .query({
+        doctorId: traumaDoctorId,
+        date: dateKey,
+      })
+      .expect(200);
+    expect(
+      (refreshed.body.data.slots as Array<{ dateTime: string }>).some(
+        (item) => item.dateTime === slot.dateTime,
+      ),
+    ).toBe(false);
   });
 
   it('reutiliza pacientes existentes sin sobrescribir sus datos y rechaza honeypot', async () => {

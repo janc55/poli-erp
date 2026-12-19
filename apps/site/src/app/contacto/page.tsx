@@ -1,19 +1,12 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
-import {
-  CalendarCheck,
-  Clock,
-  ExternalLink,
-  Facebook,
-  Mail,
-  MapPin,
-  Phone,
-} from 'lucide-react';
+import Image from 'next/image';
+import { ArrowUpRight } from 'lucide-react';
 import { ContactForm } from '@/components/ContactForm';
 import { FaqAccordion } from '@/components/FaqAccordion';
 import { JsonLd } from '@/components/JsonLd';
 import { Breadcrumbs, PageHero } from '@/components/PageHero';
 import { siteConfig, whatsappUrl } from '@/content/site';
+import { siteImages } from '@/content/images';
 import { faqs } from '@/content/services';
 
 export const metadata: Metadata = {
@@ -24,9 +17,8 @@ export const metadata: Metadata = {
 };
 
 export default function ContactPage() {
-  const mapQuery = encodeURIComponent(
-    `${siteConfig.address}, ${siteConfig.city}`,
-  );
+  const mapQuery = encodeURIComponent(`${siteConfig.address}, ${siteConfig.city}`);
+
   return (
     <>
       <JsonLd
@@ -50,142 +42,153 @@ export default function ContactPage() {
       />
 
       <PageHero
-        eyebrow="Contacto"
-        title="Estamos para orientarte"
-        description="Comunícate con nosotros para agendar una cita, consultar por un estudio o resolver tus dudas sobre nuestros servicios."
+        title={
+          <>
+            Hablemos.{' '}
+            <span className="text-brand-600">Estamos para orientarte.</span>
+          </>
+        }
+        description="Comunícate con nosotros para solicitar una cita, consultar por un estudio o resolver tus dudas sobre nuestros servicios."
       >
         <Breadcrumbs items={[{ label: 'Contacto' }]} />
       </PageHero>
 
-      <section className="py-14 sm:py-20">
-        <div className="mx-auto grid w-full max-w-7xl gap-8 px-4 sm:px-6 lg:grid-cols-[1fr_1.05fr] lg:px-8">
-          <div className="space-y-5">
-            <div className="rounded-2xl border border-ink-100 bg-white p-6 shadow-sm sm:p-7">
-              <h2 className="font-display text-2xl font-semibold text-ink-900">
-                Datos de contacto
+      <section className="bg-mist py-14 sm:py-20">
+        <div className="mx-auto grid w-full max-w-[1400px] gap-8 px-4 sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:gap-10 lg:px-10">
+          <div className="reveal overflow-hidden rounded-2xl border border-ink/10 bg-paper shadow-float">
+            <div className="relative h-44 overflow-hidden bg-cloud sm:h-52">
+              <Image
+                src={siteImages.contact.src}
+                alt={siteImages.contact.alt}
+                fill
+                sizes="(min-width: 1024px) 580px, 100vw"
+                className="object-cover object-center"
+              />
+              <span className="absolute left-5 top-5 rounded-md bg-paper px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-brand-700">
+                Recepción y orientación
+              </span>
+            </div>
+
+            <div className="p-6 sm:p-8">
+              <h2 className="font-display text-[clamp(2rem,3.4vw,3rem)] font-semibold leading-none tracking-[-0.035em] text-ink">
+                Contacto directo.
               </h2>
-              <ul className="mt-6 space-y-5 text-sm">
-                <li className="flex items-start gap-3.5">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
-                    <MapPin className="h-5 w-5" aria-hidden="true" />
-                  </span>
-                  <div>
-                    <p className="font-semibold text-ink-900">Dirección</p>
-                    <p className="mt-1 text-ink-600">{siteConfig.address}</p>
+              <dl className="mt-7 border-t border-ink/10">
+                <div className="grid gap-1 border-b border-ink/10 py-5 sm:grid-cols-[120px_1fr] sm:items-baseline sm:gap-4">
+                  <dt className="text-[11px] font-bold uppercase tracking-[0.16em] text-ink">
+                    Teléfono
+                  </dt>
+                  <dd>
+                    <a
+                      href={`tel:+${siteConfig.whatsapp.slice(0, 3)}${siteConfig.phone}`}
+                      className="font-display text-2xl font-semibold tracking-[-0.02em] text-brand-700 transition-colors hover:text-brand-800"
+                    >
+                      {siteConfig.phoneDisplay}
+                    </a>
+                  </dd>
+                </div>
+                <div className="grid gap-1 border-b border-ink/10 py-5 sm:grid-cols-[120px_1fr] sm:items-baseline sm:gap-4">
+                  <dt className="text-[11px] font-bold uppercase tracking-[0.16em] text-ink">
+                    WhatsApp
+                  </dt>
+                  <dd>
+                    <a
+                      href={whatsappUrl('Hola, me gustaría recibir información sobre el Policonsultorio UNIOR.')}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 font-display text-2xl font-semibold tracking-[-0.02em] text-brand-700 transition-colors hover:text-brand-800"
+                    >
+                      {siteConfig.whatsappDisplay}
+                      <ArrowUpRight className="h-5 w-5" aria-hidden="true" />
+                    </a>
+                  </dd>
+                </div>
+                <div className="grid gap-1 border-b border-ink/10 py-5 sm:grid-cols-[120px_1fr] sm:items-baseline sm:gap-4">
+                  <dt className="text-[11px] font-bold uppercase tracking-[0.16em] text-ink">
+                    Correo
+                  </dt>
+                  <dd>
+                    <a
+                      href={`mailto:${siteConfig.email}`}
+                      className="break-all text-base font-semibold text-ink transition-colors hover:text-brand-700"
+                    >
+                      {siteConfig.email}
+                    </a>
+                  </dd>
+                </div>
+                <div className="grid gap-1 border-b border-ink/10 py-5 sm:grid-cols-[120px_1fr] sm:items-baseline sm:gap-4">
+                  <dt className="text-[11px] font-bold uppercase tracking-[0.16em] text-ink">
+                    Dirección
+                  </dt>
+                  <dd>
+                    <p className="text-base font-semibold text-ink">
+                      {siteConfig.address}
+                    </p>
                     <a
                       href={`https://www.google.com/maps/search/?api=1&query=${mapQuery}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 hover:text-brand-800"
+                      className="link-underline mt-2 inline-flex items-center gap-1.5 text-sm font-bold text-brand-700"
                     >
                       Abrir ubicación en Google Maps
-                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                      <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
                     </a>
-                  </div>
-                </li>
-                <li className="flex items-start gap-3.5">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
-                    <Phone className="h-5 w-5" aria-hidden="true" />
-                  </span>
-                  <div>
-                    <p className="font-semibold text-ink-900">Teléfono</p>
-                    <a
-                      href={`tel:+${siteConfig.whatsapp.slice(0, 3)}${siteConfig.phone}`}
-                      className="mt-1 block text-ink-600 hover:text-brand-700"
-                    >
-                      {siteConfig.phoneDisplay}
-                    </a>
-                  </div>
-                </li>
-                <li className="flex items-start gap-3.5">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
-                    <Mail className="h-5 w-5" aria-hidden="true" />
-                  </span>
-                  <div>
-                    <p className="font-semibold text-ink-900">Correo electrónico</p>
-                    <a
-                      href={`mailto:${siteConfig.email}`}
-                      className="mt-1 block break-all text-ink-600 hover:text-brand-700"
-                    >
-                      {siteConfig.email}
-                    </a>
-                  </div>
-                </li>
-                <li className="flex items-start gap-3.5">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
-                    <Clock className="h-5 w-5" aria-hidden="true" />
-                  </span>
-                  <div>
-                    <p className="font-semibold text-ink-900">Horario de atención</p>
-                    <p className="mt-1 text-ink-600">{siteConfig.hours}</p>
-                  </div>
-                </li>
-              </ul>
+                  </dd>
+                </div>
+                <div className="grid gap-1 py-5 sm:grid-cols-[120px_1fr] sm:items-baseline sm:gap-4">
+                  <dt className="text-[11px] font-bold uppercase tracking-[0.16em] text-ink">
+                    Horario
+                  </dt>
+                  <dd className="text-base font-semibold text-ink">
+                    {siteConfig.hours}
+                  </dd>
+                </div>
+              </dl>
 
-              <div className="mt-7 flex flex-wrap gap-2 border-t border-ink-100 pt-6">
-                <a
-                  href={whatsappUrl('Hola, me gustaría recibir información sobre el Policonsultorio UNIOR.')}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
-                >
-                  WhatsApp {siteConfig.whatsappDisplay}
-                </a>
-                <Link
-                  href="/citas"
-                  className="inline-flex items-center gap-2 rounded-xl border border-ink-200 px-4 py-2.5 text-sm font-semibold text-ink-800 hover:border-brand-200 hover:bg-brand-50"
-                >
-                  <CalendarCheck className="h-4 w-4" aria-hidden="true" />
-                  Reservar cita
-                </Link>
-              </div>
-            </div>
-
-            <div className="rounded-2xl bg-gradient-to-br from-brand-800 via-brand-700 to-brand-500 p-6 text-white shadow-soft sm:p-7">
-              <h2 className="font-display text-xl font-semibold">
-                Redes sociales
-              </h2>
-              <p className="mt-2 text-sm text-white/80">
-                Síguenos para conocer novedades, servicios y recomendaciones de
-                salud.
-              </p>
-              <div className="mt-5 flex flex-wrap gap-3">
+              <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 border-t border-ink/10 pt-6 text-sm font-bold text-ink">
                 <a
                   href={siteConfig.socials.facebook}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-sm font-medium hover:bg-white/20"
+                  className="transition-colors hover:text-brand-700"
                 >
-                  <Facebook className="h-4 w-4" aria-hidden="true" />
                   Facebook
                 </a>
                 <a
                   href={siteConfig.socials.tiktok}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-sm font-medium hover:bg-white/20"
+                  className="transition-colors hover:text-brand-700"
                 >
                   TikTok
+                </a>
+                <a
+                  href={siteConfig.socials.whatsapp}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="transition-colors hover:text-brand-700"
+                >
+                  WhatsApp
                 </a>
               </div>
             </div>
           </div>
 
-          <ContactForm />
+          <div className="reveal">
+            <ContactForm />
+          </div>
         </div>
       </section>
 
-      <section className="border-t border-ink-100 bg-white py-16 sm:py-20">
-        <div className="mx-auto w-full max-w-4xl px-4 sm:px-6 lg:px-8">
-          <div className="text-center">
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-700">
-              Preguntas frecuentes
-            </p>
-            <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight text-ink-900">
-              Antes de tu visita
+      <section className="border-t border-ink/10 bg-paper py-16 sm:py-20">
+        <div className="mx-auto grid w-full max-w-[1400px] gap-10 px-4 sm:px-6 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16 lg:px-10">
+          <div className="reveal self-start">
+            <h2 className="text-balance font-display text-[clamp(2.3rem,4.4vw,3.9rem)] font-semibold leading-[0.92] tracking-[-0.04em] text-ink">
+              Antes de tu visita,{' '}
+              <span className="text-brand-600">resolvemos tus dudas.</span>
             </h2>
           </div>
-          <div className="mt-8">
+          <div className="reveal">
             <FaqAccordion />
           </div>
         </div>

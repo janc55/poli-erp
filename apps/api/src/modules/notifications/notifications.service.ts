@@ -27,6 +27,7 @@ interface AppointmentForNotification {
   dateTime: Date;
   duration: number;
   status: AppointmentStatus;
+  bookedOnline: boolean;
   clinic: { name: string; timezone: string };
   patient: {
     id: string;
@@ -144,6 +145,14 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   async resendConfirmation(clinicId: string, appointmentId: string) {
     const appointment = await this.loadAppointment(appointmentId, clinicId);
     if (!appointment) throw new NotFoundException('Cita no encontrada');
+    if (
+      appointment.bookedOnline &&
+      appointment.status === AppointmentStatus.SCHEDULED
+    ) {
+      throw new BadRequestException(
+        'La solicitud aún está pendiente de confirmación por recepción',
+      );
+    }
     if (!this.canEmail(appointment)) {
       throw new BadRequestException(
         'El paciente no tiene email o no acepta notificaciones por correo',
@@ -171,6 +180,13 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     try {
       const appointment = await this.loadAppointment(appointmentId);
       if (!appointment || !this.canEmail(appointment)) return;
+      if (
+        appointment.bookedOnline &&
+        appointment.status === AppointmentStatus.SCHEDULED
+      ) {
+        await this.enqueueBookingRequest(appointment);
+        return;
+      }
       await this.enqueueConfirmation(appointment);
       await this.enqueueReminder(appointment);
     } catch (error) {
@@ -308,6 +324,22 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     if (appointment.patient.deletedAt) return false;
     const preference = appointment.patient.notificationPreferences[0];
     return preference ? preference.email : true;
+  }
+
+  private async enqueueBookingRequest(appointment: AppointmentForNotification) {
+    const content = this.buildBookingRequest(appointment);
+    await this.enqueue({
+      clinicId: appointment.clinicId,
+      appointmentId: appointment.id,
+      patientId: appointment.patient.id,
+      type: NotificationType.BOOKING_REQUEST,
+      recipient: appointment.patient.email as string,
+      subject: content.subject,
+      bodyHtml: content.html,
+      bodyText: content.text,
+      scheduledAt: new Date(),
+      dedupeKey: `appointment:${appointment.id}:booking-request`,
+    });
   }
 
   private async enqueueConfirmation(appointment: AppointmentForNotification) {
@@ -593,6 +625,29 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  private buildBookingRequest(
+    appointment: AppointmentForNotification,
+  ): EmailContent {
+    const { date, time } = this.formatAppointment(appointment);
+    const details = this.detailsHtml(appointment, date, time);
+    const body = `
+      <p>Hola <strong>${this.escape(appointment.patient.firstName)}</strong>:</p>
+      <p>Recibimos tu <strong>solicitud de cita</strong> en
+      <strong>${this.escape(CLINIC_PUBLIC.name)}</strong>.</p>
+      ${details}
+      <p><strong>Tu cita aún no está confirmada.</strong> El personal de recepción
+      revisará la disponibilidad y se comunicará contigo para confirmarla. Si
+      necesitas adelantar la gestión, comunícate al
+      <strong>${this.escape(CLINIC_PUBLIC.phone)}</strong> o al WhatsApp
+      <strong>${this.escape(CLINIC_PUBLIC.whatsapp)}</strong>.</p>
+    `;
+    return {
+      subject: `Solicitud de cita recibida · ${date} ${time}`,
+      html: this.layout('Solicitud de cita recibida', body),
+      text: this.textBookingRequest(appointment, date, time),
+    };
+  }
+
   private buildConfirmation(
     appointment: AppointmentForNotification,
   ): EmailContent {
@@ -692,6 +747,27 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     </div>
   </body>
 </html>`;
+  }
+
+  private textBookingRequest(
+    appointment: AppointmentForNotification,
+    date: string,
+    time: string,
+  ) {
+    return `Hola ${appointment.patient.firstName}:
+
+Recibimos tu solicitud de cita en ${CLINIC_PUBLIC.name}.
+
+Fecha: ${date}
+Hora: ${time}
+Médico: ${appointment.doctor.firstName} ${appointment.doctor.lastName}
+Especialidad: ${appointment.specialty.name}
+Lugar: ${CLINIC_PUBLIC.address}
+Código: ${appointment.id.slice(0, 8).toUpperCase()}
+
+Tu cita aún no está confirmada. El personal de recepción revisará la disponibilidad y se comunicará contigo para confirmarla. Si necesitas adelantar la gestión, comunícate al ${CLINIC_PUBLIC.phone} o al WhatsApp ${CLINIC_PUBLIC.whatsapp}.
+
+${CLINIC_PUBLIC.website}`;
   }
 
   private textConfirmation(

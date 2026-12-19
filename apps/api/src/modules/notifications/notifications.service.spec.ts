@@ -23,6 +23,7 @@ function buildAppointment(dateTime: Date) {
     dateTime,
     duration: 30,
     status: 'SCHEDULED',
+    bookedOnline: false,
     clinic: { name: 'Policonsultorio UNIOR', timezone: 'America/La_Paz' },
     patient: {
       id: 'patient-1',
@@ -62,6 +63,56 @@ describe('NotificationsService', () => {
     );
     expect(dedupeKeys).toContain('appointment:appointment-1:confirmation');
     expect(dedupeKeys.some((key: string) => key.includes(':reminder:'))).toBe(true);
+  });
+
+  it('envía solo solicitud recibida para una reserva web pendiente', async () => {
+    const date = new Date(Date.now() + 2 * 60 * 60 * 1000);
+    mockPrisma.appointment.findFirst.mockResolvedValue({
+      ...buildAppointment(date),
+      bookedOnline: true,
+    });
+
+    await service.onAppointmentCreated('appointment-1');
+
+    expect(mockPrisma.notificationMessage.create).toHaveBeenCalledTimes(1);
+    const data = mockPrisma.notificationMessage.create.mock.calls[0][0].data;
+    expect(data.type).toBe('BOOKING_REQUEST');
+    expect(data.dedupeKey).toBe(
+      'appointment:appointment-1:booking-request',
+    );
+    expect(data.subject).toContain('Solicitud de cita recibida');
+    expect(data.bodyText).toContain('aún no está confirmada');
+  });
+
+  it('envía confirmación y recordatorio cuando recepción confirma la cita', async () => {
+    const date = new Date(Date.now() + 2 * 60 * 60 * 1000);
+    mockPrisma.appointment.findFirst.mockResolvedValue({
+      ...buildAppointment(date),
+      status: 'CONFIRMED',
+      bookedOnline: true,
+    });
+
+    await service.onAppointmentConfirmed('appointment-1');
+
+    expect(mockPrisma.notificationMessage.create).toHaveBeenCalledTimes(2);
+    const keys = mockPrisma.notificationMessage.create.mock.calls.map(
+      (call) => call[0].data.dedupeKey,
+    );
+    expect(keys).toContain('appointment:appointment-1:confirmation');
+    expect(keys.some((key: string) => key.includes(':reminder:'))).toBe(true);
+  });
+
+  it('no reenvía confirmación si la reserva web sigue pendiente', async () => {
+    const date = new Date(Date.now() + 2 * 60 * 60 * 1000);
+    mockPrisma.appointment.findFirst.mockResolvedValue({
+      ...buildAppointment(date),
+      bookedOnline: true,
+    });
+
+    await expect(
+      service.resendConfirmation('clinic-1', 'appointment-1'),
+    ).rejects.toThrow('pendiente de confirmación');
+    expect(mockPrisma.notificationMessage.create).not.toHaveBeenCalled();
   });
 
   it('no programa recordatorio si la cita es en menos de una hora', async () => {

@@ -31,6 +31,7 @@ const TYPE_LABELS: Record<string, string> = {
   CANCELLED: 'Cancelación',
   MANUAL: 'Manual',
   LAB_RESULT_READY: 'Resultados de laboratorio',
+  BOOKING_REQUEST: 'Solicitud de cita',
 };
 
 const STATUS_LABELS: Record<string, string> = {

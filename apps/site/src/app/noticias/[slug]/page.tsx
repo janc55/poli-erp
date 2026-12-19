@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, CalendarDays, MessageCircle } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight } from 'lucide-react';
 import { JsonLd } from '@/components/JsonLd';
 import { Markdown } from '@/components/Markdown';
-import { Breadcrumbs } from '@/components/PageHero';
+import { Breadcrumbs, PageHero } from '@/components/PageHero';
 import { siteConfig, whatsappUrl } from '@/content/site';
 import { fetchNewsDetail } from '@/lib/public-api';
 import { formatDateEs } from '@/lib/utils';
@@ -54,6 +54,8 @@ export default async function NewsDetailPage({
   const article = await fetchNewsDetail(slug);
   if (!article) notFound();
 
+  const publishedLabel = formatDateEs(article.publishedAt ?? article.createdAt);
+
   return (
     <>
       <JsonLd
@@ -64,7 +66,8 @@ export default async function NewsDetailPage({
           description: article.excerpt ?? undefined,
           image: article.coverImageUrl ? [article.coverImageUrl] : undefined,
           datePublished: article.publishedAt ?? article.createdAt,
-          dateModified: article.updatedAt ?? article.publishedAt ?? article.createdAt,
+          dateModified:
+            article.updatedAt ?? article.publishedAt ?? article.createdAt,
           mainEntityOfPage: `${siteConfig.url}/noticias/${article.slug}`,
           author: { '@type': 'Organization', name: siteConfig.name },
           publisher: {
@@ -78,66 +81,78 @@ export default async function NewsDetailPage({
         }}
       />
 
-      <article className="py-10 sm:py-16">
-        <div className="mx-auto w-full max-w-3xl px-4 sm:px-6 lg:px-8">
-          <Breadcrumbs
-            items={[
-              { label: 'Noticias', href: '/noticias' },
-              { label: article.title },
-            ]}
-          />
+      <PageHero
+        title={article.title}
+        description={article.excerpt ?? undefined}
+        meta={
+          <div className="flex flex-wrap items-center gap-3 text-sm font-semibold text-ink">
+            <span className="rounded-md bg-brand-50 px-3 py-1 text-xs font-bold uppercase tracking-[0.12em] text-brand-700">
+              {article.category ?? 'Actualidad'}
+            </span>
+            <span>{publishedLabel}</span>
+          </div>
+        }
+      >
+        <Breadcrumbs
+          items={[
+            { label: 'Noticias', href: '/noticias' },
+            { label: article.title },
+          ]}
+        />
+      </PageHero>
 
-          <header className="mt-8">
-            <div className="flex flex-wrap items-center gap-3 text-xs font-medium text-brand-700">
-              <span className="inline-flex items-center gap-1.5">
-                <CalendarDays className="h-4 w-4" aria-hidden="true" />
-                {formatDateEs(article.publishedAt ?? article.createdAt)}
-              </span>
-              {article.category ? (
-                <span className="rounded-full bg-brand-50 px-2.5 py-1">
-                  {article.category}
-                </span>
-              ) : null}
-            </div>
-            <h1 className="mt-4 text-balance font-display text-3xl font-semibold leading-tight tracking-tight text-ink-900 sm:text-4xl">
-              {article.title}
-            </h1>
-            {article.excerpt ? (
-              <p className="mt-4 text-lg leading-relaxed text-ink-600">
-                {article.excerpt}
-              </p>
-            ) : null}
-          </header>
-
+      <article className="bg-paper py-12 sm:py-16">
+        <div className="mx-auto w-full max-w-4xl px-4 sm:px-6 lg:px-8">
           {article.coverImageUrl ? (
             <img
               src={article.coverImageUrl}
               alt=""
-              className="mt-8 w-full rounded-2xl border border-ink-100 object-cover shadow-soft"
+              width={1200}
+              height={675}
+              className="mb-10 aspect-[16/9] w-full rounded-2xl border border-ink/10 object-cover"
             />
           ) : null}
 
-          <div className="mt-8">
+          <div className="reveal">
             <Markdown content={article.content} />
           </div>
 
-          <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-ink-100 pt-7">
+          <div className="mt-14 flex flex-col gap-5 rounded-2xl border border-brand-100 bg-brand-50 p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
+            <div>
+              <h2 className="font-display text-xl font-semibold tracking-[-0.025em] text-ink">
+                ¿Necesitas agendar una cita?
+              </h2>
+              <p className="mt-1.5 text-sm leading-relaxed text-ink">
+                Envía tu solicitud en línea. Recepción confirmará tu horario.
+              </p>
+            </div>
+            <div className="flex shrink-0 flex-wrap gap-3">
+              <Link
+                href="/citas"
+                className="inline-flex items-center gap-2 rounded-[10px] bg-gradient-to-br from-brand-800 to-brand-600 px-5 py-3 text-sm font-bold text-white transition-[filter] duration-200 hover:brightness-110"
+              >
+                Solicitar cita
+                <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+              <a
+                href={whatsappUrl(`Hola, vi la noticia "${article.title}" y quisiera más información.`)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center rounded-[10px] border border-ink/15 bg-paper px-5 py-3 text-sm font-semibold text-ink transition-colors hover:border-brand-600 hover:text-brand-700"
+              >
+                WhatsApp
+              </a>
+            </div>
+          </div>
+
+          <div className="mt-10 border-t border-ink/10 pt-7">
             <Link
               href="/noticias"
-              className="inline-flex items-center gap-2 text-sm font-semibold text-ink-600 hover:text-brand-700"
+              className="link-underline inline-flex items-center gap-2 text-sm font-bold text-ink hover:text-brand-700"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               Volver a noticias
             </Link>
-            <a
-              href={whatsappUrl(`Hola, vi la noticia "${article.title}" y quisiera más información.`)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-700"
-            >
-              <MessageCircle className="h-4 w-4" aria-hidden="true" />
-              Consultar por WhatsApp
-            </a>
           </div>
         </div>
       </article>

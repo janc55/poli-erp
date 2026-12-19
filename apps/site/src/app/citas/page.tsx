@@ -1,20 +1,19 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
-import { CalendarCheck, Clock, ShieldCheck } from 'lucide-react';
 import { BookingWizard } from '@/components/BookingWizard';
 import { JsonLd } from '@/components/JsonLd';
 import { Breadcrumbs, PageHero } from '@/components/PageHero';
 import { siteConfig } from '@/content/site';
 
 export const metadata: Metadata = {
-  title: 'Agendar cita médica en línea',
+  title: 'Solicitar cita médica en línea',
   description:
-    'Reserva tu cita médica en línea en el Policonsultorio UNIOR: elige especialidad, médico, fecha y horario disponible. Confirmación inmediata.',
+    'Envía tu solicitud de cita médica en línea en el Policonsultorio UNIOR: elige especialidad, médico, fecha y horario. Recepción revisa y confirma tu cita.',
   alternates: { canonical: '/citas' },
   openGraph: {
-    title: `Agendar cita médica en línea | ${siteConfig.name}`,
+    title: `Solicitar cita médica en línea | ${siteConfig.name}`,
     description:
-      'Elige especialidad, médico, fecha y horario disponible. Reserva tu cita en línea.',
+      'Elige especialidad, médico, fecha y horario. Recepción revisa y confirma tu solicitud.',
     url: `${siteConfig.url}/citas`,
   },
 };
@@ -26,55 +25,52 @@ export default function BookingPage() {
         data={{
           '@context': 'https://schema.org',
           '@type': 'WebPage',
-          name: `Agendar cita | ${siteConfig.name}`,
+          name: `Solicitar cita | ${siteConfig.name}`,
           url: `${siteConfig.url}/citas`,
           description:
-            'Reserva tu cita médica en línea en el Policonsultorio UNIOR.',
+            'Envía una solicitud de cita médica en línea en el Policonsultorio UNIOR.',
         }}
       />
 
       <PageHero
-        eyebrow="Citas"
-        title="Reserva tu cita médica en línea"
-        description="Elige la especialidad, el profesional y el horario que mejor te acomode. Recibirás la confirmación por correo electrónico."
+        title={
+          <>
+            Solicita tu cita.{' '}
+            <span className="text-brand-600">Recepción la confirma.</span>
+          </>
+        }
+        description="Elige especialidad, profesional y horario disponible. Tu solicitud queda pendiente hasta que nuestro equipo de recepción valide la disponibilidad y te contacte."
+        meta={
+          <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm font-semibold text-ink">
+            <span>Lun a Vie · 08:00 a 19:00</span>
+            <a
+              href={`tel:+${siteConfig.whatsapp.slice(0, 3)}${siteConfig.phone}`}
+              className="text-brand-700 transition-colors hover:text-brand-800"
+            >
+              {siteConfig.phoneDisplay}
+            </a>
+            <span>Respuesta por recepción</span>
+          </div>
+        }
       >
         <Breadcrumbs items={[{ label: 'Citas' }]} />
-        <div className="mt-6 flex flex-wrap gap-2.5">
-          {[
-            { icon: Clock, label: 'Menos de 2 minutos' },
-            { icon: CalendarCheck, label: 'Disponibilidad real' },
-            { icon: ShieldCheck, label: 'Confirmación por correo' },
-          ].map((item) => {
-            const Icon = item.icon;
-            return (
-              <span
-                key={item.label}
-                className="inline-flex items-center gap-1.5 rounded-full border border-ink-100 bg-white/80 px-3 py-1.5 text-xs font-medium text-ink-600"
-              >
-                <Icon className="h-3.5 w-3.5 text-brand-600" aria-hidden="true" />
-                {item.label}
-              </span>
-            );
-          })}
-        </div>
       </PageHero>
 
-      <section className="py-10 sm:py-14">
+      <section className="bg-mist py-10 sm:py-14">
         <div className="mx-auto w-full max-w-5xl px-4 sm:px-6 lg:px-8">
           <Suspense
             fallback={
-              <div
-                className="rounded-3xl border border-ink-100 bg-white p-8 shadow-soft"
-                aria-busy="true"
-              >
-                <div className="h-8 w-56 animate-pulse rounded-lg bg-ink-100" />
-                <div className="mt-6 grid gap-3 sm:grid-cols-2">
-                  <div className="h-24 animate-pulse rounded-2xl bg-ink-50" />
-                  <div className="h-24 animate-pulse rounded-2xl bg-ink-50" />
-                  <div className="h-24 animate-pulse rounded-2xl bg-ink-50" />
-                  <div className="h-24 animate-pulse rounded-2xl bg-ink-50" />
+              <div className="overflow-hidden rounded-2xl border border-ink/10 bg-paper" aria-busy="true">
+                <div className="h-20 animate-pulse border-b border-ink/10 bg-brand-50" />
+                <div className="p-6 sm:p-8">
+                  <div className="h-8 w-64 max-w-full animate-pulse rounded-lg bg-mist" />
+                  <div className="mt-6 grid gap-2.5">
+                    <div className="h-20 animate-pulse rounded-xl bg-mist" />
+                    <div className="h-20 animate-pulse rounded-xl bg-mist" />
+                    <div className="h-20 animate-pulse rounded-xl bg-mist" />
+                  </div>
                 </div>
-                <span className="sr-only">Cargando formulario de reserva…</span>
+                <span className="sr-only">Cargando formulario de solicitud…</span>
               </div>
             }
           >

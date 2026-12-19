@@ -29,6 +29,11 @@ import {
   zonedDayBounds,
 } from '../../shared/time/clinic-time';
 
+type SlotDb = Pick<
+  Prisma.TransactionClient,
+  'doctorSchedule' | 'holiday' | 'appointment'
+>;
+
 @Injectable()
 export class AppointmentsService {
   constructor(
@@ -399,13 +404,67 @@ export class AppointmentsService {
     return error.code === 'P2002' || error.code === 'P2034';
   }
 
-  async confirm(clinicId: string, id: string) {
-    const updated = await this.prisma.appointment.update({
-      where: { id, clinicId },
-      data: { status: AppointmentStatus.CONFIRMED },
+  async confirm(clinicId: string, id: string, actorId?: string) {
+    const result = await this.prisma.$transaction(async (tx) => {
+      const existing = await tx.appointment.findFirst({
+        where: { id, clinicId },
+      });
+      if (!existing) throw new NotFoundException('Cita no encontrada');
+      if (existing.status === AppointmentStatus.CANCELLED) {
+        throw new BadRequestException('No se puede confirmar una cita cancelada');
+      }
+      if (existing.status === AppointmentStatus.CONFIRMED) {
+        return { appointment: existing, changed: false };
+      }
+
+      // Las solicitudes en línea compiten por el horario sin bloquear la agenda
+      // hasta que recepción las confirma. Se serializa por médico y fecha para
+      // evitar confirmar dos solicitudes en el mismo horario.
+      const dateKey = zonedDayBounds(
+        existing.dateTime,
+        await this.getClinicTimezone(clinicId),
+      ).dateKey;
+      const lockKey = `public-booking:${clinicId}:${existing.doctorId}:${dateKey}`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}), 0)`;
+
+      if (
+        existing.status === AppointmentStatus.SCHEDULED &&
+        existing.bookedOnline
+      ) {
+        await this.checkSlotAvailability(
+          clinicId,
+          existing.doctorId,
+          existing.dateTime.toISOString(),
+          existing.duration,
+          existing.roomId ?? undefined,
+          id,
+          false,
+          tx,
+        );
+      }
+
+      const previousStatus = existing.status;
+      const confirmed = await tx.appointment.update({
+        where: { id },
+        data: { status: AppointmentStatus.CONFIRMED },
+      });
+      if (actorId) {
+        await this.audit.log({
+          userId: actorId,
+          action: 'UPDATE',
+          entity: 'Appointment',
+          entityId: id,
+          oldData: { status: previousStatus },
+          newData: { status: confirmed.status },
+        });
+      }
+      return { appointment: confirmed, changed: true };
     });
-    await this.notifications.onAppointmentConfirmed(id);
-    return { success: true, data: updated };
+
+    if (result.changed) {
+      await this.notifications.onAppointmentConfirmed(id);
+    }
+    return { success: true, data: result.appointment };
   }
 
   async getAvailability(clinicId: string, doctorId: string, date: string) {
@@ -427,6 +486,10 @@ export class AppointmentsService {
           clinicId,
           dateTime: { gte: dayBounds.start, lt: dayBounds.end },
           status: { not: AppointmentStatus.CANCELLED },
+          NOT: {
+            status: AppointmentStatus.SCHEDULED,
+            bookedOnline: true,
+          },
         },
         select: { id: true, dateTime: true, duration: true },
       }),
@@ -573,6 +636,7 @@ export class AppointmentsService {
     roomId?: string,
     excludeAppointmentId?: string,
     allowOverbook = false,
+    db: SlotDb = this.prisma,
   ) {
     const start = new Date(dateTime);
     if (Number.isNaN(start.getTime())) {
@@ -590,10 +654,10 @@ export class AppointmentsService {
     // pero el consultorio sigue protegido contra doble ocupación.
     if (!allowOverbook) {
       const [schedules, holidays] = await Promise.all([
-        this.prisma.doctorSchedule.findMany({
+        db.doctorSchedule.findMany({
           where: { doctorId, isActive: true },
         }),
-        this.prisma.holiday.findMany({
+        db.holiday.findMany({
           where: {
             date: { gte: holidayRange.start, lt: holidayRange.end },
             OR: [{ clinicId: null }, { clinicId }],
@@ -629,6 +693,10 @@ export class AppointmentsService {
       status: {
         notIn: [AppointmentStatus.CANCELLED, AppointmentStatus.NO_SHOW],
       },
+      NOT: {
+        status: AppointmentStatus.SCHEDULED,
+        bookedOnline: true,
+      },
       dateTime: { gte: dayStart, lt: dayEnd },
       ...(excludeAppointmentId && { id: { not: excludeAppointmentId } }),
     };
@@ -636,12 +704,12 @@ export class AppointmentsService {
     const [doctorAppointments, roomAppointments] = await Promise.all([
       allowOverbook
         ? Promise.resolve([])
-        : this.prisma.appointment.findMany({
+        : db.appointment.findMany({
             where: { ...baseWhere, doctorId },
             select: { id: true, dateTime: true, duration: true },
           }),
       roomId
-        ? this.prisma.appointment.findMany({
+        ? db.appointment.findMany({
             where: { ...baseWhere, roomId },
             select: { id: true, dateTime: true, duration: true },
           })

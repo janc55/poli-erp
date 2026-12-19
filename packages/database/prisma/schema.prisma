@@ -547,6 +547,7 @@ enum NotificationType {
   CANCELLED
   MANUAL
   LAB_RESULT_READY
+  BOOKING_REQUEST
 }
 
 enum NotificationStatus {

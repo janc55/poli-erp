@@ -1,18 +1,14 @@
 import type { Metadata } from 'next';
+import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import {
-  ArrowLeft,
-  ArrowRight,
-  CalendarCheck,
-  Check,
-  ClipboardList,
-  Phone,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUpRight } from 'lucide-react';
+import { Barcode } from '@/components/Barcode';
 import { JsonLd } from '@/components/JsonLd';
-import { Breadcrumbs } from '@/components/PageHero';
-import { ServiceIcon } from '@/components/ServiceIcon';
+import { Breadcrumbs, PageHero } from '@/components/PageHero';
+import { ServiceGlyph } from '@/components/ServiceGlyph';
 import { siteConfig, whatsappUrl } from '@/content/site';
+import { getServiceImage } from '@/content/images';
 import { getServiceBySlug, services } from '@/content/services';
 
 export function generateStaticParams() {
@@ -27,6 +23,7 @@ export async function generateMetadata({
   const { slug } = await params;
   const service = getServiceBySlug(slug);
   if (!service) return { title: 'Servicio no encontrado' };
+  const image = getServiceImage(service.slug);
   return {
     title: `${service.name}: atención y cita en línea`,
     description: service.summary,
@@ -35,6 +32,7 @@ export async function generateMetadata({
       title: `${service.name} | ${siteConfig.name}`,
       description: service.summary,
       url: `${siteConfig.url}/servicios/${service.slug}`,
+      images: [{ url: image.src, alt: image.alt }],
     },
   };
 }
@@ -48,6 +46,7 @@ export default async function ServiceDetailPage({
   const service = getServiceBySlug(slug);
   if (!service) notFound();
 
+  const image = getServiceImage(service.slug);
   const related = services
     .filter(
       (item) =>
@@ -68,6 +67,7 @@ export default async function ServiceDetailPage({
           name: service.name,
           description: service.description,
           url: `${siteConfig.url}/servicios/${service.slug}`,
+          image: `${siteConfig.url}${image.src}`,
           provider: {
             '@type': 'MedicalClinic',
             name: siteConfig.name,
@@ -78,201 +78,253 @@ export default async function ServiceDetailPage({
         }}
       />
 
-      <section className="relative overflow-hidden border-b border-ink-100 bg-cream">
-        <div
-          className="pointer-events-none absolute -right-24 -top-28 h-80 w-80 rounded-full bg-brand-100/70 blur-3xl"
-          aria-hidden="true"
+      <PageHero
+        title={
+          <>
+            {service.name}
+            <span className="text-brand-600">.</span>
+          </>
+        }
+        description={service.summary}
+      >
+        <Breadcrumbs
+          items={[
+            { label: 'Servicios', href: '/servicios' },
+            { label: service.name },
+          ]}
         />
-        <div className="relative mx-auto w-full max-w-7xl px-4 pb-14 pt-8 sm:px-6 sm:pb-16 sm:pt-10 lg:px-8">
-          <Breadcrumbs
-            items={[
-              { label: 'Servicios', href: '/servicios' },
-              { label: service.name },
-            ]}
-          />
-          <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_auto] lg:items-end">
-            <div className="max-w-3xl">
-              <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-brand-700 shadow-sm ring-1 ring-brand-100">
-                <ServiceIcon icon={service.icon} className="h-7 w-7" />
-              </span>
-              <h1 className="mt-5 font-display text-4xl font-semibold tracking-tight text-ink-900 sm:text-5xl">
-                {service.name}
-              </h1>
-              <p className="mt-4 text-lg leading-relaxed text-ink-600">
-                {service.summary}
-              </p>
-            </div>
-            <div className="flex flex-col gap-3 sm:flex-row lg:flex-col">
-              {service.specialtyCode ? (
-                <Link
-                  href={bookingHref}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-brand-800 to-brand-500 px-5 py-3 text-sm font-semibold text-white shadow-card hover:from-brand-700 hover:to-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-                >
-                  <CalendarCheck className="h-4 w-4" aria-hidden="true" />
-                  Reservar cita en línea
-                </Link>
-              ) : null}
-              <a
-                href={whatsappUrl(`Hola, quisiera información sobre ${service.name}.`)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-ink-200 bg-white px-5 py-3 text-sm font-semibold text-ink-800 hover:border-brand-200 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-              >
-                Consultar por WhatsApp
-              </a>
-              <a
-                href={`tel:+${siteConfig.whatsapp.slice(0, 3)}${siteConfig.phone}`}
-                className="inline-flex items-center justify-center gap-2 text-sm font-medium text-ink-600 hover:text-brand-700"
-              >
-                <Phone className="h-4 w-4" aria-hidden="true" />
-                Llamar al {siteConfig.phoneDisplay}
-              </a>
-            </div>
-          </div>
-        </div>
-      </section>
+      </PageHero>
 
-      <div className="mx-auto grid w-full max-w-7xl gap-10 px-4 py-14 sm:px-6 lg:grid-cols-[1fr_340px] lg:px-8 lg:py-20">
-        <div className="space-y-10">
-          <section>
-            <h2 className="font-display text-2xl font-semibold text-ink-900">
-              Sobre el servicio
-            </h2>
-            <p className="mt-4 leading-relaxed text-ink-600">{service.description}</p>
-          </section>
+      <div className="bg-paper">
+        <div className="mx-auto grid w-full max-w-[1400px] gap-10 px-4 py-14 sm:px-6 lg:grid-cols-[1fr_380px] lg:gap-14 lg:px-10 lg:py-20">
+          <div className="min-w-0 space-y-14">
+            <section className="reveal">
+              <div className="relative h-64 overflow-hidden rounded-2xl border border-ink/10 bg-cloud sm:h-80 lg:h-[380px]">
+                <Image
+                  src={image.src}
+                  alt={image.alt}
+                  fill
+                  priority
+                  sizes="(min-width: 1024px) 860px, 100vw"
+                  className="object-cover object-center"
+                />
+                <span className="absolute left-5 top-5 rounded-md bg-paper px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-brand-700">
+                  {service.category === 'specialty'
+                    ? 'Especialidad clínica'
+                    : 'Apoyo diagnóstico'}
+                </span>
+              </div>
 
-          <section>
-            <h2 className="font-display text-2xl font-semibold text-ink-900">
-              Qué incluye
-            </h2>
-            <ul className="mt-5 grid gap-3 sm:grid-cols-2">
-              {service.includes.map((item) => (
-                <li
-                  key={item}
-                  className="flex items-start gap-3 rounded-xl border border-ink-100 bg-white p-4 text-sm text-ink-700"
-                >
-                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" aria-hidden="true" />
-                  {item}
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          {service.studies?.length ? (
-            <section>
-              <h2 className="font-display text-2xl font-semibold text-ink-900">
-                Estudios y áreas
-              </h2>
-              <div className="mt-5 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                {service.studies.map((item) => (
-                  <div
-                    key={item}
-                    className="rounded-xl bg-white px-4 py-3 text-sm text-ink-700 ring-1 ring-ink-100"
-                  >
-                    {item}
-                  </div>
-                ))}
+              <div className="mt-9 flex items-start gap-5 sm:gap-7">
+                <span className="hidden h-20 w-20 shrink-0 items-center justify-center rounded-2xl border border-brand-100 bg-brand-50 text-brand-700 sm:flex">
+                  <ServiceGlyph icon={service.icon} className="h-12 w-12" />
+                </span>
+                <div>
+                  <h2 className="font-display text-[clamp(1.9rem,3.4vw,3rem)] font-semibold leading-[0.98] tracking-[-0.035em] text-ink">
+                    Atención con sentido.
+                  </h2>
+                  <p className="mt-4 max-w-3xl text-lg leading-relaxed text-ink sm:text-xl">
+                    {service.description}
+                  </p>
+                </div>
               </div>
             </section>
-          ) : null}
 
-          {service.preparation?.length ? (
-            <section>
-              <div className="rounded-2xl border border-brand-100 bg-brand-50/60 p-6">
-                <div className="flex items-center gap-2.5">
-                  <ClipboardList className="h-5 w-5 text-brand-700" aria-hidden="true" />
-                  <h2 className="font-display text-xl font-semibold text-ink-900">
-                    Antes de tu cita o estudio
-                  </h2>
-                </div>
-                <ul className="mt-4 space-y-2.5 text-sm leading-relaxed text-ink-700">
-                  {service.preparation.map((item) => (
-                    <li key={item} className="flex items-start gap-2.5">
-                      <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500" aria-hidden="true" />
+            <section className="reveal">
+              <div className="flex flex-wrap items-end justify-between gap-3 border-b border-ink/10 pb-4">
+                <h2 className="font-display text-2xl font-semibold tracking-[-0.03em] text-ink sm:text-3xl">
+                  Qué incluye
+                </h2>
+                <span className="inline-flex rounded-md bg-brand-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-brand-700">
+                  {service.category === 'specialty' ? 'Consulta médica' : 'Apoyo diagnóstico'}
+                </span>
+              </div>
+              <ul className="grid sm:grid-cols-2">
+                {service.includes.map((item, index) => (
+                  <li
+                    key={item}
+                    className="flex items-start gap-3 border-b border-ink/10 py-5 pr-4 text-[15px] text-ink sm:odd:border-r sm:odd:pr-8 sm:even:pl-8"
+                  >
+                    <span className="mt-1 w-5 shrink-0 text-xs font-bold tabular-nums text-brand-700">
+                      {String(index + 1).padStart(2, '0')}
+                    </span>
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            {service.studies?.length ? (
+              <section className="reveal">
+                <h2 className="font-display text-2xl font-semibold tracking-[-0.03em] text-ink sm:text-3xl">
+                  Estudios y áreas
+                </h2>
+                <ul className="mt-6 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {service.studies.map((item) => (
+                    <li
+                      key={item}
+                      className="rounded-lg border border-ink/10 bg-mist px-4 py-3 text-sm font-medium text-ink"
+                    >
                       {item}
                     </li>
                   ))}
                 </ul>
-              </div>
-            </section>
-          ) : null}
-        </div>
-
-        <aside className="space-y-5">
-          <div className="rounded-2xl border border-ink-100 bg-white p-6 shadow-sm">
-            <h2 className="font-display text-lg font-semibold text-ink-900">
-              {service.specialtyCode ? 'Agenda tu consulta' : 'Solicita tu estudio'}
-            </h2>
-            <p className="mt-2 text-sm leading-relaxed text-ink-500">
-              {service.specialtyCode
-                ? 'Elige especialidad, médico y un horario disponible.'
-                : 'Consúltanos por disponibilidad, indicaciones y preparación.'}
-            </p>
-            {service.specialtyCode ? (
-              <Link
-                href={bookingHref}
-                className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-              >
-                <CalendarCheck className="h-4 w-4" aria-hidden="true" />
-                Reservar en línea
-              </Link>
+              </section>
             ) : null}
-            <a
-              href={whatsappUrl(`Hola, necesito información sobre ${service.name}.`)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-ink-200 px-4 py-2.5 text-sm font-semibold text-ink-700 hover:border-brand-200 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-            >
-              Escribir por WhatsApp
-            </a>
+
+            {service.preparation?.length ? (
+              <section className="reveal rounded-2xl border border-brand-100 bg-brand-50 p-6 sm:p-8">
+                <h2 className="font-display text-2xl font-semibold tracking-[-0.03em] text-brand-800 sm:text-3xl">
+                  Antes de tu cita o estudio
+                </h2>
+                <ul className="mt-5 space-y-3 text-[15px] leading-relaxed text-ink">
+                  {service.preparation.map((item) => (
+                    <li key={item} className="flex items-start gap-3">
+                      <span
+                        aria-hidden="true"
+                        className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-600"
+                      />
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
           </div>
 
-          <div className="rounded-2xl bg-ink-900 p-6 text-white">
-            <h2 className="font-display text-lg font-semibold">Ubicación y horario</h2>
-            <p className="mt-3 text-sm text-ink-300">{siteConfig.address}</p>
-            <p className="mt-1 text-sm text-ink-300">{siteConfig.hours}</p>
-            <Link
-              href="/contacto"
-              className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-brand-200 hover:text-white"
-            >
-              Ver cómo llegar
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-          </div>
-        </aside>
+          <aside className="space-y-5 lg:sticky lg:top-28 lg:self-start">
+            <div className="overflow-hidden rounded-2xl border border-ink/10 bg-paper shadow-float">
+              <div className="relative overflow-hidden bg-gradient-to-br from-brand-800 to-brand-600 p-6 text-white sm:p-7">
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -right-3 -top-10 select-none font-display text-[9rem] font-semibold leading-none text-white/10"
+                >
+                  +
+                </span>
+                <p className="relative text-[11px] font-bold uppercase tracking-[0.16em] text-white">
+                  {service.specialtyCode ? 'Solicitud de cita' : 'Consulta de estudios'}
+                </p>
+                <h2 className="relative mt-3 font-display text-2xl font-semibold leading-tight tracking-[-0.03em]">
+                  {service.specialtyCode
+                    ? 'Agenda con recepción.'
+                    : 'Te orientamos antes del estudio.'}
+                </h2>
+              </div>
+              <div className="p-6 sm:p-7">
+                <p className="text-sm leading-relaxed text-ink">
+                  {service.specialtyCode
+                    ? 'Elige médico, fecha y horario. Recepción revisará tu solicitud y confirmará la cita.'
+                    : 'Escríbenos para consultar disponibilidad, indicaciones y preparación.'}
+                </p>
+                <div className="mt-6 flex flex-col gap-3">
+                  {service.specialtyCode ? (
+                    <Link
+                      href={bookingHref}
+                      className="inline-flex items-center justify-center gap-2 rounded-[10px] bg-gradient-to-br from-brand-800 to-brand-600 px-5 py-3 text-sm font-bold text-white transition-[filter] duration-200 hover:brightness-110"
+                    >
+                      Solicitar cita
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </Link>
+                  ) : null}
+                  <a
+                    href={whatsappUrl(`Hola, necesito información sobre ${service.name}.`)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={
+                      service.specialtyCode
+                        ? 'inline-flex items-center justify-center rounded-[10px] border border-ink/15 bg-paper px-5 py-3 text-sm font-semibold text-ink transition-colors hover:border-brand-600 hover:bg-brand-50 hover:text-brand-700'
+                        : 'inline-flex items-center justify-center gap-2 rounded-[10px] bg-gradient-to-br from-brand-800 to-brand-600 px-5 py-3 text-sm font-bold text-white transition-[filter] duration-200 hover:brightness-110'
+                    }
+                  >
+                    Escribir por WhatsApp
+                  </a>
+                  <a
+                    href={`tel:+${siteConfig.whatsapp.slice(0, 3)}${siteConfig.phone}`}
+                    className="text-center text-sm font-semibold text-ink transition-colors hover:text-brand-700"
+                  >
+                    Llamar al {siteConfig.phoneDisplay}
+                  </a>
+                </div>
+                <div className="mt-7 flex items-center justify-between gap-4 border-t border-ink/10 pt-5">
+                  <div className="text-xs leading-relaxed text-ink">
+                    <p className="font-semibold text-ink">{siteConfig.address}</p>
+                    <p>{siteConfig.hours}</p>
+                  </div>
+                  <Barcode className="h-5 w-16 shrink-0" />
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-ink/10 bg-mist p-6">
+              <h2 className="font-display text-xl font-semibold tracking-[-0.02em] text-ink">
+                ¿Cómo llegar?
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-ink">
+                Estamos en {siteConfig.address}. Revisa la ubicación y nuestros
+                canales de contacto.
+              </p>
+              <Link
+                href="/contacto"
+                className="link-underline mt-4 inline-flex items-center gap-1.5 text-sm font-bold text-ink hover:text-brand-700"
+              >
+                Ver contacto y ubicación
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </div>
+          </aside>
+        </div>
       </div>
 
       {related.length > 0 ? (
-        <section className="border-t border-ink-100 bg-white py-14 sm:py-16">
-          <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="flex items-center justify-between gap-4">
-              <h2 className="font-display text-2xl font-semibold text-ink-900">
+        <section className="border-t border-ink/10 bg-mist py-14 sm:py-16">
+          <div className="mx-auto w-full max-w-[1400px] px-4 sm:px-6 lg:px-10">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <h2 className="font-display text-2xl font-semibold tracking-[-0.03em] text-ink sm:text-3xl">
                 También te puede interesar
               </h2>
               <Link
                 href="/servicios"
-                className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700 hover:text-brand-800"
+                className="link-underline inline-flex items-center gap-1.5 text-sm font-bold text-ink hover:text-brand-700"
               >
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                 Todos los servicios
               </Link>
             </div>
-            <div className="mt-6 grid gap-4 sm:grid-cols-3">
-              {related.map((item) => (
-                <Link
-                  key={item.slug}
-                  href={`/servicios/${item.slug}`}
-                  className="group rounded-2xl border border-ink-100 p-5 transition-all hover:border-brand-200 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-                >
-                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
-                    <ServiceIcon icon={item.icon} className="h-5 w-5" />
-                  </span>
-                  <h3 className="mt-4 font-semibold text-ink-900 group-hover:text-brand-700">
-                    {item.name}
-                  </h3>
-                  <p className="mt-1.5 text-sm text-ink-500">{item.summary}</p>
-                </Link>
-              ))}
+            <div className="mt-7 grid gap-4 md:grid-cols-3">
+              {related.map((item) => {
+                const relatedImage = getServiceImage(item.slug);
+                return (
+                  <Link
+                    key={item.slug}
+                    href={`/servicios/${item.slug}`}
+                    className="group flex items-start gap-4 rounded-2xl border border-ink/10 bg-paper p-4 transition-colors hover:border-brand-200"
+                  >
+                    <span className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-cloud">
+                      <Image
+                        src={relatedImage.src}
+                        alt={relatedImage.alt}
+                        fill
+                        sizes="80px"
+                        className="object-cover object-center"
+                      />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-start justify-between gap-3">
+                        <span className="font-display text-lg font-semibold leading-tight tracking-[-0.02em] text-ink group-hover:text-brand-700">
+                          {item.name}
+                        </span>
+                        <ArrowUpRight
+                          className="mt-0.5 h-4 w-4 shrink-0 text-brand-600"
+                          aria-hidden="true"
+                        />
+                      </span>
+                      <span className="mt-1.5 line-clamp-2 block text-sm leading-relaxed text-ink">
+                        {item.summary}
+                      </span>
+                    </span>
+                  </Link>
+                );
+              })}
             </div>
           </div>
         </section>
