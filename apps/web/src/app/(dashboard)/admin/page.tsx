@@ -7,6 +7,8 @@ import { SpecialtiesTab } from '@/components/admin/specialties-tab';
 import { RoomsTab } from '@/components/admin/rooms-tab';
 import { ServicesTab } from '@/components/admin/services-tab';
 import { LabExamsTab } from '@/components/admin/lab-exams-tab';
+import { NewsTab } from '@/components/admin/news-tab';
+import { PromotionsTab } from '@/components/admin/promotions-tab';
 import { RolesTab } from '@/components/admin/roles-tab';
 
 const TABS = [
@@ -14,6 +16,8 @@ const TABS = [
   { key: 'rooms', label: 'Consultorios' },
   { key: 'services', label: 'Servicios' },
   { key: 'lab', label: 'Exámenes de laboratorio' },
+  { key: 'news', label: 'Noticias' },
+  { key: 'promotions', label: 'Promociones' },
   { key: 'roles', label: 'Roles y permisos' },
 ];
 
@@ -53,6 +57,8 @@ export default function AdminPage() {
       {tab === 'rooms' ? <RoomsTab /> : null}
       {tab === 'services' ? <ServicesTab /> : null}
       {tab === 'lab' ? <LabExamsTab /> : null}
+      {tab === 'news' ? <NewsTab /> : null}
+      {tab === 'promotions' ? <PromotionsTab /> : null}
       {tab === 'roles' ? <RolesTab canEdit={user.role === 'SUPER_ADMIN'} /> : null}
     </div>
   );

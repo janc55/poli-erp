@@ -342,6 +342,8 @@ model Clinic {
   accountsPayable     AccountsPayable[]
   labExamTypes        LabExamType[]
   labOrders           LabOrder[]
+  newsArticles        NewsArticle[]
+  promotions          Promotion[]
 
   @@map("clinics")
 }
@@ -591,6 +593,56 @@ model NotificationMessage {
   @@map("notification_messages")
 }
 
+// ─── Sitio web público ───────────────────────────────────────────────────────
+
+model NewsArticle {
+  id              String    @id @default(uuid())
+  clinicId        String
+  slug            String
+  title           String
+  excerpt         String?
+  content         String    @db.Text
+  coverImageUrl   String?
+  category        String?
+  published       Boolean   @default(false)
+  publishedAt     DateTime?
+  featured        Boolean   @default(false)
+  seoTitle        String?
+  seoDescription  String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  clinic Clinic @relation(fields: [clinicId], references: [id])
+
+  @@unique([clinicId, slug])
+  @@index([clinicId, published, publishedAt])
+  @@map("news_articles")
+}
+
+model Promotion {
+  id                 String    @id @default(uuid())
+  clinicId           String
+  slug               String
+  title              String
+  shortDescription   String
+  fullDescription    String?   @db.Text
+  imageUrl           String?
+  discountPercentage Decimal?  @db.Decimal(5, 2)
+  validityNotes      String?
+  startDate          DateTime? @db.Date
+  endDate            DateTime? @db.Date
+  isActive           Boolean   @default(true)
+  isFeatured         Boolean   @default(false)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  clinic Clinic @relation(fields: [clinicId], references: [id])
+
+  @@unique([clinicId, slug])
+  @@index([clinicId, isActive, startDate, endDate])
+  @@map("promotions")
+}
+
 // ─── Especialidades y consultorios ───────────────────────────────────────────
 
 model Specialty {
@@ -686,6 +738,7 @@ model Appointment {
   notes              String?
   cancellationReason String?
   rescheduledFromId  String?
+  bookedOnline       Boolean           @default(false)
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
 

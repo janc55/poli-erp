@@ -234,6 +234,18 @@ const PERMISSIONS: {
     module: 'laboratory',
     action: PermissionAction.WRITE,
   },
+
+  // Sitio web público
+  {
+    code: 'site-content:read',
+    module: 'site-content',
+    action: PermissionAction.READ,
+  },
+  {
+    code: 'site-content:write',
+    module: 'site-content',
+    action: PermissionAction.WRITE,
+  },
 ];
 
 const ROLE_PERMISSIONS: Record<Role, string[]> = {
@@ -500,6 +512,20 @@ async function main() {
     `   🔐 ${PERMISSIONS.length} permisos, ${Object.keys(ROLE_PERMISSIONS).length} roles configurados`,
   );
 
+  // Traumatología debe existir en toda sede, incluso en instalaciones nuevas.
+  const trauma = await prisma.specialty.upsert({
+    where: { clinicId_code: { clinicId: clinic.id, code: 'TRAUMA' } },
+    update: {},
+    create: {
+      clinicId: clinic.id,
+      code: 'TRAUMA',
+      name: 'Traumatología',
+      description:
+        'Diagnóstico y tratamiento de lesiones del sistema musculoesquelético',
+    },
+    select: { id: true },
+  });
+
   // ─── Datos demo: especialidades y consultorios ────────
   let medGen: { id: string } | null = null;
   if (seedDemoData) {
@@ -525,6 +551,12 @@ async function main() {
         description: 'Diagnóstico y tratamiento cardiovascular',
       },
       { code: 'DERMA', name: 'Dermatología', description: 'Salud de la piel' },
+      {
+        code: 'TRAUMA',
+        name: 'Traumatología',
+        description:
+          'Diagnóstico y tratamiento de lesiones del sistema musculoesquelético',
+      },
     ];
 
     for (const s of specialties) {
@@ -797,6 +829,106 @@ async function main() {
     }
   }
 
+  // ─── Datos demo: sitio web público ────────────────────
+  if (seedDemoData) {
+    const newsCount = await prisma.newsArticle.count({
+      where: { clinicId: clinic.id },
+    });
+    if (newsCount === 0) {
+      await prisma.newsArticle.createMany({
+        data: [
+          {
+            clinicId: clinic.id,
+            slug: 'nuevo-servicio-de-tomografia',
+            title: 'Nuevo servicio de tomografía en el Policonsultorio UNIOR',
+            excerpt:
+              'Incorporamos tecnología de tomografía computarizada para estudios con y sin contraste.',
+            content:
+              'El Policonsultorio UNIOR incorpora un servicio de **tomografía computarizada** para apoyar el diagnóstico oportuno de nuestros pacientes.\n\n## Estudios disponibles\n\n- Abdomen y pelvis\n- Cerebro y base de cráneo\n- Columna y cuello\n- Tórax\n- Estudios con y sin contraste\n\nPara solicitar una cita puedes escribirnos por WhatsApp o comunicarte con recepción.',
+            category: 'Servicios',
+            published: true,
+            publishedAt: new Date('2026-11-20T14:00:00.000Z'),
+            featured: true,
+            seoTitle: 'Nuevo servicio de tomografía | Policonsultorio UNIOR',
+            seoDescription:
+              'Estudios de tomografía computarizada con y sin contraste en el Policonsultorio UNIOR.',
+          },
+          {
+            clinicId: clinic.id,
+            slug: 'recomendaciones-para-tu-analisis-de-laboratorio',
+            title: 'Recomendaciones para tu análisis de laboratorio',
+            excerpt:
+              'Pequeños hábitos antes de tu examen pueden mejorar la calidad de los resultados.',
+            content:
+              'Antes de realizar un análisis de laboratorio, ten en cuenta estas recomendaciones generales:\n\n1. Confirma si tu examen requiere ayuno.\n2. Mantén una buena hidratación salvo indicación médica.\n3. Informa los medicamentos que estás tomando.\n4. Lleva tu documento de identidad y tu orden médica si corresponde.\n\nNuestro equipo de laboratorio está disponible para orientarte.',
+            category: 'Salud',
+            published: true,
+            publishedAt: new Date('2026-12-02T13:30:00.000Z'),
+            featured: false,
+          },
+          {
+            clinicId: clinic.id,
+            slug: 'atencion-en-nuestras-especialidades',
+            title: 'Atención integral en nuestras especialidades médicas',
+            excerpt:
+              'Pediatría, ginecología, medicina interna, medicina general y traumatología.',
+            content:
+              'Contamos con profesionales comprometidos con la salud de toda la familia.\n\n## Especialidades\n\n- Pediatría\n- Ginecología y obstetricia\n- Medicina interna\n- Medicina general y preventiva\n- Traumatología\n- Cardiología y dermatología\n\nAgenda tu cita en línea desde nuestro sitio web.',
+            category: 'Institucional',
+            published: true,
+            publishedAt: new Date('2026-12-10T15:00:00.000Z'),
+            featured: false,
+          },
+        ],
+      });
+    }
+
+    const promotionCount = await prisma.promotion.count({
+      where: { clinicId: clinic.id },
+    });
+    if (promotionCount === 0) {
+      const now = new Date();
+      const start = new Date(now);
+      start.setDate(start.getDate() - 3);
+      const end = new Date(now);
+      end.setDate(end.getDate() + 30);
+      await prisma.promotion.createMany({
+        data: [
+          {
+            clinicId: clinic.id,
+            slug: 'chequeo-preventivo',
+            title: 'Chequeo preventivo integral',
+            shortDescription:
+              'Evaluación médica general con control de signos vitales y orientación preventiva.',
+            fullDescription:
+              'Incluye consulta de medicina general, evaluación de signos vitales y recomendaciones para un plan de prevención personalizado.',
+            discountPercentage: 15,
+            validityNotes: 'Vigente hasta agotar cupos del mes.',
+            startDate: start,
+            endDate: end,
+            isActive: true,
+            isFeatured: true,
+          },
+          {
+            clinicId: clinic.id,
+            slug: 'control-de-nino-sano',
+            title: 'Control de niño sano',
+            shortDescription:
+              'Seguimiento pediátrico del crecimiento y desarrollo con descuento especial.',
+            fullDescription:
+              'Acompañamiento pediátrico para el control del crecimiento, desarrollo y esquema de vacunación.',
+            discountPercentage: 10,
+            validityNotes: 'Aplica para primeros controles del mes.',
+            startDate: start,
+            endDate: end,
+            isActive: true,
+            isFeatured: false,
+          },
+        ],
+      });
+    }
+  }
+
   // ─── Códigos CIE-10 ───────────────────────────────────
   const cie10Samples = [
     {
@@ -902,6 +1034,20 @@ async function main() {
       schedules: fullWeek,
     });
     if (medGen) await ensureDoctorSpecialty(doctor.id, medGen.id);
+
+    const traumaDoctor = await ensureUser(clinic.id, {
+      email: 'traumatologia@unior.local',
+      password: 'Doctor123!',
+      firstName: 'Carlos',
+      lastName: 'Mendoza',
+      dni: '00000000009',
+      phone: '809-555-0109',
+      role: Role.DOCTOR,
+      title: 'Traumatólogo',
+      licenseNumber: 'MED-54321',
+      schedules: fullWeek,
+    });
+    await ensureDoctorSpecialty(traumaDoctor.id, trauma.id);
 
     await ensureUser(clinic.id, {
       email: 'admin2@unior.local',

@@ -19,6 +19,8 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { InventoryModule } from './modules/inventory/inventory.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { QueueModule } from './modules/queue/queue.module';
+import { SiteContentModule } from './modules/site-content/site-content.module';
+import { PublicBookingModule } from './modules/public-booking/public-booking.module';
 import { SpecialtiesModule } from './modules/specialties/specialties.module';
 import { RoomsModule } from './modules/rooms/rooms.module';
 import { HolidaysModule } from './modules/holidays/holidays.module';
@@ -88,6 +90,8 @@ import {
     NotificationsModule,
     InventoryModule,
     ReportsModule,
+    SiteContentModule,
+    PublicBookingModule,
   ],
   controllers: [HealthController],
   providers: [

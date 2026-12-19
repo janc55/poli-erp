@@ -609,6 +609,58 @@ export const api = {
       rawRequest(`/prescriptions/${id}/dispense`, { method: 'POST' }),
   },
 
+  // Contenido del sitio web
+  siteContent: {
+    newsList: (params?: Record<string, string | number>) =>
+      rawRequest<
+        ApiResponse<unknown[]> & {
+          meta?: { total: number; page: number; limit: number; totalPages: number };
+        }
+      >(
+        `/site-content/news${
+          params
+            ? '?' + new URLSearchParams(params as Record<string, string>).toString()
+            : ''
+        }`,
+      ),
+    createNews: (data: unknown) =>
+      rawRequest<ApiResponse<unknown>>('/site-content/news', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    updateNews: (id: string, data: unknown) =>
+      rawRequest<ApiResponse<unknown>>(`/site-content/news/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+    deleteNews: (id: string) =>
+      rawRequest(`/site-content/news/${id}`, { method: 'DELETE' }),
+    promotionsList: (params?: Record<string, string | number>) =>
+      rawRequest<
+        ApiResponse<unknown[]> & {
+          meta?: { total: number; page: number; limit: number; totalPages: number };
+        }
+      >(
+        `/site-content/promotions${
+          params
+            ? '?' + new URLSearchParams(params as Record<string, string>).toString()
+            : ''
+        }`,
+      ),
+    createPromotion: (data: unknown) =>
+      rawRequest<ApiResponse<unknown>>('/site-content/promotions', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    updatePromotion: (id: string, data: unknown) =>
+      rawRequest<ApiResponse<unknown>>(`/site-content/promotions/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+    deletePromotion: (id: string) =>
+      rawRequest(`/site-content/promotions/${id}`, { method: 'DELETE' }),
+  },
+
   // Lab orders
   lab: {
     list: (params?: Record<string, string | number>) =>

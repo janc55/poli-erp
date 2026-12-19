@@ -7,8 +7,9 @@ Guía operativa para desplegar Poli-ERP con Dockerfiles multi-stage. Nixpacks qu
 ```text
 Internet (HTTPS/WSS)
   └── Traefik (Dokploy)
-      ├── https://erp.tudominio.com      → Web Next.js :3000
-      └── https://api.erp.tudominio.com  → API NestJS :3001
+      ├── https://erp.tudominio.com             → Web ERP Next.js :3000
+      ├── https://policonsultorio.tudominio.com → Sitio público Next.js :3002
+      └── https://api.erp.tudominio.com         → API NestJS :3001
                                              ├── REST /api
                                              ├── Socket.IO /socket.io
                                              ├── /api/health (público)
@@ -56,7 +57,8 @@ Plantilla completa: `.env.production.example`.
 NODE_ENV=production
 API_PORT=3001
 DATABASE_URL=postgresql://USER:PASSWORD@INTERNAL_PG_HOST:5432/poli_erp?schema=public
-CORS_ORIGIN=https://erp.tudominio.com
+CORS_ORIGIN=https://erp.tudominio.com,https://policonsultorio.tudominio.com
+PUBLIC_CLINIC_CODE=UNIOR-MAIN
 JWT_SECRET=<openssl rand -base64 48>
 JWT_EXPIRES_IN=15m
 JWT_REFRESH_SECRET=<openssl rand -base64 48>
@@ -98,6 +100,23 @@ El contenedor ejecuta `prisma migrate deploy` automáticamente en `apps/api/dock
   - `NEXT_PUBLIC_API_URL=https://api.tudominio.com`
   - `NEXT_PUBLIC_ENABLE_FISCAL_INVOICING=false`
 - **Runtime:** `PORT=3000`, `HOSTNAME=0.0.0.0`, `NODE_ENV=production`.
+- **Datos del sitio:** noticias y promociones se administran desde el ERP en `/admin` (pestañas **Noticias** y **Promociones**). Requieren los permisos `site-content:read` / `site-content:write`, asignados a `ADMIN` y `SUPER_ADMIN`.
+
+### 2.4 Sitio público (`poli-erp-site`)
+
+- **Build type:** Dockerfile.
+- **Build context:** `.` (raíz del monorepo).
+- **Dockerfile path:** `apps/site/Dockerfile`.
+- **Dominio:** `https://policonsultorio.unior.edu.bo` → puerto interno `3002`.
+- **Build args** (se incrustan en el bundle, requieren rebuild al cambiar):
+  - `NEXT_PUBLIC_API_URL=https://api.nettidev.com` (o el dominio real de la API)
+  - `NEXT_PUBLIC_SITE_URL=https://policonsultorio.unior.edu.bo`
+  - `NEXT_PUBLIC_ERP_URL=https://erp.nettidev.com` (o el dominio real del ERP)
+- **Runtime:** `PORT=3002`, `HOSTNAME=0.0.0.0`, `NODE_ENV=production`.
+- **Redirect:** `/admin/login` del sitio redirige al login del ERP (`NEXT_PUBLIC_ERP_URL/login`).
+- **Reserva en línea:** consume `/api/public/booking/*` y `/api/public/news`, `/api/public/promotions`. La API debe tener `CORS_ORIGIN` con el dominio del sitio (no es obligatorio para SSR, pero sí para el wizard de reserva en el navegador).
+
+Para que Traumatología y el resto de especialidades aparezcan en `/citas`, deben existir en el ERP con al menos un médico activo, especialidad asignada y horario configurado. En una instalación nueva, la migración y el seed crean la especialidad `TRAUMA`; el personal debe asignar los médicos y horarios correspondientes.
 
 ## 3. Migraciones y seed
 
@@ -137,7 +156,15 @@ docker build \
   --build-arg NEXT_PUBLIC_API_URL=http://localhost:3001 \
   --build-arg NEXT_PUBLIC_ENABLE_FISCAL_INVOICING=false \
   -f apps/web/Dockerfile -t poli-erp-web .
+
+docker build \
+  --build-arg NEXT_PUBLIC_API_URL=http://localhost:3001 \
+  --build-arg NEXT_PUBLIC_SITE_URL=http://localhost:3002 \
+  --build-arg NEXT_PUBLIC_ERP_URL=http://localhost:3000 \
+  -f apps/site/Dockerfile -t poli-erp-site .
 ```
+
+El build del sitio consulta la API para prerenderizar noticias y promociones. Si la API no está accesible durante el build, el sitio compila con contenido vacío y Next.js lo revalida automáticamente cada 5 minutos (`revalidate = 300`). En Dokploy, pasar como build arg la URL pública de la API para que el primer render ya incluya el contenido.
 
 ## 5. Smoke local con Docker Compose
 
@@ -151,6 +178,8 @@ Verificaciones:
 ```sh
 curl -i http://localhost:3001/api/health
 curl -i http://localhost:3000/login
+curl -i http://localhost:3002/
+curl -i http://localhost:3001/api/public/news
 ```
 
 - Health debe devolver `200` y `database: "up"`.
