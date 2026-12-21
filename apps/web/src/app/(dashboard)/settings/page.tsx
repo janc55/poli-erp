@@ -25,6 +25,7 @@ const ROLES: Record<string, string> = {
   ACCOUNTING: 'Contabilidad',
   PHARMACY: 'Farmacia',
   LAB: 'Laboratorio',
+  IMAGING: 'Imagenología',
   PATIENT: 'Paciente',
 };
 

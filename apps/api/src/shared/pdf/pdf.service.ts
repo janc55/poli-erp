@@ -1261,6 +1261,232 @@ export class PdfService {
     );
   }
 
+  async imagingOrderPdf(clinicId: string, id: string): Promise<Buffer> {
+    const imagingOrder = await this.prisma.imagingOrder.findFirst({
+      where: { id, clinicId },
+      include: {
+        clinic: true,
+        patient: true,
+        doctor: { include: { profile: true } },
+        requestedBy: { select: { firstName: true, lastName: true } },
+        validatedBy: { select: { firstName: true, lastName: true } },
+        deliveredBy: { select: { firstName: true, lastName: true } },
+        items: {
+          orderBy: { createdAt: 'asc' },
+          include: {
+            studyType: {
+              select: { name: true, category: true, bodyPart: true },
+            },
+            performedBy: { select: { firstName: true, lastName: true } },
+            corrections: {
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+              include: {
+                correctedBy: { select: { firstName: true, lastName: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!imagingOrder) {
+      throw new NotFoundException('Orden de imagenología no encontrada');
+    }
+
+    const clinic = imagingOrder.clinic;
+    const qr = await this.qr(`${this.webUrl()}/imaging-orders/${imagingOrder.id}`);
+    const sourceLabel: Record<string, string> = {
+      INTERNAL: 'Orden interna',
+      EXTERNAL: 'Orden externa',
+      DIRECT: 'Solicitud directa',
+    };
+    const priorityLabel: Record<string, string> = {
+      ROUTINE: 'Rutina',
+      URGENT: 'Urgente',
+    };
+    const statusLabelMap: Record<string, string> = {
+      REQUESTED: 'Solicitada',
+      IN_PROGRESS: 'En proceso',
+      COMPLETED: 'Completada',
+      CANCELLED: 'Anulada',
+    };
+    const itemStatusLabel: Record<string, string> = {
+      PENDING: 'Pendiente',
+      ACQUIRED: 'Realizado',
+      VALIDATED: 'Validado',
+    };
+    const modalityLabel: Record<string, string> = {
+      X_RAY: 'Rayos X',
+      ULTRASOUND: 'Ecografía',
+      CT: 'Tomografía',
+      MRI: 'Resonancia magnética',
+      MAMMOGRAPHY: 'Mamografía',
+      FLUOROSCOPY: 'Fluoroscopía',
+      OTHER: 'Otro',
+    };
+    const fullName = (user?: { firstName?: string; lastName?: string } | null) =>
+      user ? `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() : '';
+
+    return this.render(
+      {
+        clinic,
+        format: 'halfLetter',
+        title: 'INFORME DE IMAGENOLOGÍA',
+        subtitle: `${imagingOrder.orderNumber} · ${
+          statusLabelMap[imagingOrder.status] ?? imagingOrder.status
+        }`,
+      },
+      async (doc) => {
+        this.patientBlock(doc, imagingOrder.patient);
+        if (imagingOrder.doctor) {
+          this.doctorBlock(doc, imagingOrder.doctor, clinic);
+        } else if (
+          imagingOrder.externalDoctorName ||
+          imagingOrder.externalClinicName
+        ) {
+          this.kv(
+            doc,
+            'Médico / procedencia',
+            [
+              imagingOrder.externalDoctorName,
+              imagingOrder.externalClinicName,
+            ]
+              .filter(Boolean)
+              .join(' · '),
+          );
+        } else {
+          this.kv(doc, 'Solicitud', 'Paciente directo');
+        }
+        this.kv(
+          doc,
+          'Origen y prioridad',
+          `${sourceLabel[imagingOrder.source] ?? imagingOrder.source} · ${
+            priorityLabel[imagingOrder.priority] ?? imagingOrder.priority
+          }`,
+        );
+        this.kv(
+          doc,
+          'Fecha de solicitud',
+          this.date(imagingOrder.createdAt, clinic),
+        );
+        if (imagingOrder.externalOrderReference) {
+          this.kv(
+            doc,
+            'Referencia externa',
+            imagingOrder.externalOrderReference,
+          );
+        }
+        if (imagingOrder.clinicalIndication) {
+          this.kv(doc, 'Indicación clínica', imagingOrder.clinicalIndication);
+        }
+        if (imagingOrder.notes) {
+          this.kv(doc, 'Notas', imagingOrder.notes);
+        }
+        if (imagingOrder.validatedAt) {
+          this.kv(
+            doc,
+            'Informe validado',
+            `${this.date(imagingOrder.validatedAt, clinic)}${
+              imagingOrder.validatedBy
+                ? ` · ${fullName(imagingOrder.validatedBy)}`
+                : ''
+            }`,
+          );
+        }
+        if (imagingOrder.deliveredAt) {
+          this.kv(
+            doc,
+            'Entregado',
+            `${this.date(imagingOrder.deliveredAt, clinic)}${
+              imagingOrder.deliveredBy
+                ? ` · ${fullName(imagingOrder.deliveredBy)}`
+                : ''
+            }`,
+          );
+        }
+
+        for (const item of imagingOrder.items) {
+          this.sectionTitle(
+            doc,
+            `${item.studyName} (${itemStatusLabel[item.status] ?? item.status})`,
+          );
+          doc
+            .font('Helvetica')
+            .fontSize(7.8)
+            .fillColor(COLORS.muted)
+            .text(
+              [
+                `Modalidad: ${modalityLabel[item.modality] ?? item.modality}`,
+                item.bodyPart ? `Región: ${item.bodyPart}` : null,
+                `Código: ${item.studyCode}`,
+              ]
+                .filter(Boolean)
+                .join(' · '),
+            );
+          if (item.performedAt) {
+            doc
+              .font('Helvetica')
+              .fontSize(7.8)
+              .fillColor(COLORS.muted)
+              .text(
+                `Realizado: ${this.date(item.performedAt, clinic)}${
+                  item.performedBy ? ` · ${fullName(item.performedBy)}` : ''
+                }`,
+              );
+          }
+          if (item.technique) this.kv(doc, 'Técnica', item.technique);
+          if (item.findings) this.kv(doc, 'Hallazgos', item.findings);
+          if (item.impression) {
+            this.kv(doc, 'Impresión diagnóstica', item.impression);
+          }
+          if (item.recommendation) {
+            this.kv(doc, 'Recomendaciones', item.recommendation);
+          }
+          if (item.reportNotes) {
+            this.kv(doc, 'Observaciones', item.reportNotes);
+          }
+          if (item.externalStudyUrl) {
+            this.kv(doc, 'Enlace de imágenes', item.externalStudyUrl);
+          }
+          if (item.status !== 'VALIDATED') {
+            doc
+              .font('Helvetica-Bold')
+              .fontSize(7.8)
+              .fillColor('#B45309')
+              .text('Informe pendiente de validación.', { indent: 4 });
+          }
+          const lastCorrection = item.corrections[0];
+          if (lastCorrection) {
+            doc
+              .font('Helvetica')
+              .fontSize(7.5)
+              .fillColor('#B45309')
+              .text(
+                `Informe corregido (${this.date(
+                  lastCorrection.createdAt,
+                  clinic,
+                )}${
+                  lastCorrection.correctedBy
+                    ? ` · ${fullName(lastCorrection.correctedBy)}`
+                    : ''
+                }): ${lastCorrection.reason}`,
+                { indent: 4 },
+              );
+          }
+        }
+
+        this.spacer(doc, 24);
+        this.signatureLines(
+          doc,
+          imagingOrder.doctor
+            ? ['Médico solicitante', 'Responsable de imagenología']
+            : ['Responsable de imagenología'],
+        );
+        await this.drawQr(doc, qr, 'Verificación');
+      },
+    );
+  }
+
   async medicalRecordPdf(clinicId: string, id: string): Promise<Buffer> {
     const record = await this.prisma.medicalRecord.findFirst({
       where: { id, clinicId },

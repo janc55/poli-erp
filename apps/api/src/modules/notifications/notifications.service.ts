@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import {
   AppointmentStatus,
+  ImagingOrderSource,
   LabOrderSource,
   NotificationStatus,
   NotificationType,
@@ -111,6 +112,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
           patient: { select: { id: true, firstName: true, lastName: true } },
           appointment: { select: { id: true, dateTime: true, status: true } },
           labOrder: { select: { id: true, orderNumber: true } },
+          imagingOrder: { select: { id: true, orderNumber: true } },
         },
       }),
       this.prisma.notificationMessage.count({ where }),
@@ -309,6 +311,65 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  async onImagingOrderCompleted(imagingOrderId: string) {
+    try {
+      const order = await this.prisma.imagingOrder.findFirst({
+        where: { id: imagingOrderId },
+        include: {
+          clinic: { select: { name: true } },
+          patient: { select: { firstName: true, lastName: true } },
+          doctor: { select: { email: true, firstName: true, lastName: true } },
+        },
+      });
+      if (
+        !order ||
+        order.source !== ImagingOrderSource.INTERNAL ||
+        !order.doctor?.email
+      ) {
+        return;
+      }
+
+      const webUrl = process.env.WEB_URL ?? 'http://localhost:3000';
+      const link = `${webUrl}/imaging-orders/${order.id}`;
+      const patientName =
+        `${order.patient?.firstName ?? ''} ${order.patient?.lastName ?? ''}`.trim();
+      const subject = `Informe de imagenología disponible · ${order.orderNumber}`;
+      const text = [
+        `Hola ${order.doctor.firstName ?? 'doctor'},`,
+        '',
+        `El informe de la orden de imagenología ${order.orderNumber} del paciente ${patientName} ya está validado y disponible en ${order.clinic.name}.`,
+        '',
+        `Puedes revisarlo en: ${link}`,
+        '',
+        'Por seguridad, este correo no incluye hallazgos clínicos. Ingresa al sistema para ver el detalle.',
+      ].join('\n');
+      const html = `
+        <p>Hola ${order.doctor.firstName ?? 'doctor'},</p>
+        <p>El informe de la orden <strong>${order.orderNumber}</strong> del paciente <strong>${patientName}</strong> ya está validado y disponible en ${order.clinic.name}.</p>
+        <p>Puedes revisarlo en: <a href="${link}">${link}</a></p>
+        <p>Por seguridad, este correo no incluye hallazgos clínicos. Ingresa al sistema para ver el detalle.</p>
+      `;
+
+      await this.enqueue({
+        clinicId: order.clinicId,
+        patientId: order.patientId,
+        imagingOrderId: order.id,
+        type: NotificationType.IMAGING_REPORT_READY,
+        recipient: order.doctor.email,
+        subject,
+        bodyHtml: html,
+        bodyText: text,
+        scheduledAt: new Date(),
+        dedupeKey: `imaging-order:${order.id}:report-ready`,
+      });
+    } catch (error) {
+      this.logger.error(
+        `No se pudo crear el aviso de informe de imagenología ${imagingOrderId}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
+  }
+
   private async cancelPendingForAppointment(appointmentId: string) {
     await this.prisma.notificationMessage.updateMany({
       where: {
@@ -392,6 +453,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     patientId?: string;
     appointmentId?: string;
     labOrderId?: string;
+    imagingOrderId?: string;
     type: NotificationType;
     recipient: string;
     subject: string;
@@ -407,6 +469,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
           patientId: input.patientId,
           appointmentId: input.appointmentId,
           labOrderId: input.labOrderId,
+          imagingOrderId: input.imagingOrderId,
           type: input.type,
           recipient: input.recipient,
           subject: input.subject,

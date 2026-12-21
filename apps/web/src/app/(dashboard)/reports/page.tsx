@@ -7,8 +7,9 @@ import { formatCurrency } from '@/lib/format';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
 import { FINANCIAL_ROLES, hasAnyRole } from '@/lib/roles';
+import { IMAGING_MODALITY_LABELS } from '@/lib/imaging';
 
-type Tab = 'operativo' | 'financiero' | 'laboratorio' | 'clinico';
+type Tab = 'operativo' | 'financiero' | 'laboratorio' | 'imagenologia' | 'clinico';
 type GroupBy = 'day' | 'week' | 'month';
 
 interface DashboardData {
@@ -85,18 +86,28 @@ export default function ReportsPage() {
     'LAB',
     'DOCTOR',
   ]);
+  const canSeeImaging = hasAnyRole(user?.role, [
+    'SUPER_ADMIN',
+    'ADMIN',
+    'ACCOUNTING',
+    'IMAGING',
+    'DOCTOR',
+  ]);
   const [tab, setTab] = useState<Tab>('operativo');
 
   useEffect(() => {
     const allowed: Tab[] = [
       ...(canSeeFinancial ? (['operativo', 'financiero'] as Tab[]) : []),
       ...(canSeeLab ? (['laboratorio'] as Tab[]) : []),
+      ...(canSeeImaging ? (['imagenologia'] as Tab[]) : []),
       'clinico',
     ];
     if (!allowed.includes(tab)) {
-      setTab(canSeeLab ? 'laboratorio' : 'clinico');
+      setTab(
+        canSeeLab ? 'laboratorio' : canSeeImaging ? 'imagenologia' : 'clinico',
+      );
     }
-  }, [canSeeFinancial, canSeeLab, tab]);
+  }, [canSeeFinancial, canSeeLab, canSeeImaging, tab]);
 
   return (
     <div className="space-y-6">
@@ -128,6 +139,14 @@ export default function ReportsPage() {
             Laboratorio
           </TabButton>
         ) : null}
+        {canSeeImaging ? (
+          <TabButton
+            active={tab === 'imagenologia'}
+            onClick={() => setTab('imagenologia')}
+          >
+            Imagenología
+          </TabButton>
+        ) : null}
         <TabButton active={tab === 'clinico'} onClick={() => setTab('clinico')}>
           Clínico
         </TabButton>
@@ -136,6 +155,7 @@ export default function ReportsPage() {
       {canSeeFinancial && tab === 'operativo' && <OperativoTab />}
       {canSeeFinancial && tab === 'financiero' && <FinancieroTab />}
       {canSeeLab && tab === 'laboratorio' && <LaboratorioTab />}
+      {canSeeImaging && tab === 'imagenologia' && <ImagenologiaTab />}
       {tab === 'clinico' && <ClinicoTab />}
     </div>
   );
@@ -681,6 +701,294 @@ interface LabReportData {
     count: number;
     validated: number;
   }>;
+}
+
+interface ImagingReportData {
+  totalOrders: number;
+  totalStudies: number;
+  validatedStudies: number;
+  byStatus: {
+    requested: number;
+    inProgress: number;
+    completed: number;
+    cancelled: number;
+  };
+  bySource: Record<string, number>;
+  byPriority: Record<string, number>;
+  byModality: Array<{ modality: string; count: number }>;
+  pendingAging: { lt2h: number; from2to6h: number; over6h: number };
+  avgTurnaroundHours: number | null;
+  financial: { billedAmount: number; collectedRevenue: number } | null;
+  byStudy: Array<{
+    studyTypeId: string;
+    code: string;
+    name: string;
+    modality: string;
+    count: number;
+    validated: number;
+  }>;
+}
+
+function ImagenologiaTab() {
+  const [start, setStart] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 29);
+    return toDateInput(d);
+  });
+  const [end, setEnd] = useState(todayInput());
+  const [data, setData] = useState<ImagingReportData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  async function load(e?: FormEvent) {
+    e?.preventDefault();
+    setLoading(true);
+    setError(null);
+    try {
+      const endDate = new Date(`${end}T23:59:59`);
+      const startDate = new Date(`${start}T00:00:00`);
+      const response = await api.reports.imaging(
+        startDate.toISOString(),
+        endDate.toISOString(),
+      );
+      setData((response.data ?? null) as ImagingReportData | null);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'No se pudo cargar el reporte',
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const statusRows = data
+    ? [
+        { label: 'Pendientes de realizar', value: data.byStatus.requested },
+        { label: 'En proceso', value: data.byStatus.inProgress },
+        { label: 'Completadas', value: data.byStatus.completed },
+        { label: 'Anuladas', value: data.byStatus.cancelled },
+      ]
+    : [];
+
+  const sourceLabels: Record<string, string> = {
+    INTERNAL: 'Orden interna',
+    EXTERNAL: 'Orden externa',
+    DIRECT: 'Solicitud directa',
+  };
+
+  return (
+    <div className="space-y-4">
+      <form
+        onSubmit={load}
+        className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4"
+      >
+        <label className="block">
+          <span className="mb-1 block text-xs font-medium text-slate-500">Desde</span>
+          <input
+            type="date"
+            value={start}
+            onChange={(event) => setStart(event.target.value)}
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-xs font-medium text-slate-500">Hasta</span>
+          <input
+            type="date"
+            value={end}
+            onChange={(event) => setEnd(event.target.value)}
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+        </label>
+        <Button type="submit" variant="secondary">
+          Consultar
+        </Button>
+      </form>
+
+      {error ? (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          {error}
+        </div>
+      ) : null}
+
+      {loading ? (
+        <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
+          Cargando reporte de imagenología...
+        </div>
+      ) : !data ? (
+        <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
+          Sin datos para el rango seleccionado.
+        </div>
+      ) : (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <p className="text-sm text-slate-500">Órdenes</p>
+              <p className="mt-1 text-2xl font-bold text-slate-900">
+                {data.totalOrders}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <p className="text-sm text-slate-500">Estudios</p>
+              <p className="mt-1 text-2xl font-bold text-slate-900">
+                {data.totalStudies}
+              </p>
+              <p className="text-xs text-slate-500">
+                {data.validatedStudies} validados
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <p className="text-sm text-slate-500">Pendientes</p>
+              <p className="mt-1 text-2xl font-bold text-amber-700">
+                {data.byStatus.requested + data.byStatus.inProgress}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <p className="text-sm text-slate-500">Tiempo promedio</p>
+              <p className="mt-1 text-2xl font-bold text-slate-900">
+                {data.avgTurnaroundHours !== null
+                  ? `${data.avgTurnaroundHours} h`
+                  : '—'}
+              </p>
+              <p className="text-xs text-slate-500">realización → validación</p>
+            </div>
+          </div>
+
+          {data.financial ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-xl border border-slate-200 bg-white p-4">
+                <p className="text-sm text-slate-500">Facturado</p>
+                <p className="mt-1 text-2xl font-bold text-slate-900">
+                  {formatCurrency(data.financial.billedAmount)}
+                </p>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-white p-4">
+                <p className="text-sm text-slate-500">Cobrado</p>
+                <p className="mt-1 text-2xl font-bold text-emerald-700">
+                  {formatCurrency(data.financial.collectedRevenue)}
+                </p>
+              </div>
+            </div>
+          ) : null}
+
+          <div className="grid gap-4 lg:grid-cols-4">
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <h3 className="mb-3 text-sm font-semibold text-slate-900">Por estado</h3>
+              <dl className="space-y-2 text-sm">
+                {statusRows.map((row) => (
+                  <div key={row.label} className="flex justify-between">
+                    <dt className="text-slate-500">{row.label}</dt>
+                    <dd className="font-medium text-slate-900">{row.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <h3 className="mb-3 text-sm font-semibold text-slate-900">Por origen</h3>
+              <dl className="space-y-2 text-sm">
+                {Object.entries(data.bySource).map(([source, count]) => (
+                  <div key={source} className="flex justify-between">
+                    <dt className="text-slate-500">
+                      {sourceLabels[source] ?? source}
+                    </dt>
+                    <dd className="font-medium text-slate-900">{count}</dd>
+                  </div>
+                ))}
+                <div className="flex justify-between border-t border-slate-100 pt-2">
+                  <dt className="text-slate-500">Urgentes</dt>
+                  <dd className="font-medium text-red-700">
+                    {data.byPriority.URGENT ?? 0}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <h3 className="mb-3 text-sm font-semibold text-slate-900">Por modalidad</h3>
+              <dl className="space-y-2 text-sm">
+                {data.byModality.length === 0 ? (
+                  <p className="text-slate-400">Sin estudios.</p>
+                ) : (
+                  data.byModality.map((row) => (
+                    <div key={row.modality} className="flex justify-between">
+                      <dt className="text-slate-500">
+                        {IMAGING_MODALITY_LABELS[row.modality] ?? row.modality}
+                      </dt>
+                      <dd className="font-medium text-slate-900">{row.count}</dd>
+                    </div>
+                  ))
+                )}
+              </dl>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <h3 className="mb-3 text-sm font-semibold text-slate-900">
+                Antigüedad de pendientes
+              </h3>
+              <dl className="space-y-2 text-sm">
+                <div className="flex justify-between">
+                  <dt className="text-slate-500">Menos de 2 h</dt>
+                  <dd className="font-medium text-slate-900">
+                    {data.pendingAging.lt2h}
+                  </dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-slate-500">2 a 6 h</dt>
+                  <dd className="font-medium text-amber-700">
+                    {data.pendingAging.from2to6h}
+                  </dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-slate-500">Más de 6 h</dt>
+                  <dd className="font-medium text-red-700">
+                    {data.pendingAging.over6h}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+            <table className="w-full min-w-[680px] text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-4 py-3">Código</th>
+                  <th className="px-4 py-3">Estudio</th>
+                  <th className="px-4 py-3">Modalidad</th>
+                  <th className="px-4 py-3 text-right">Solicitados</th>
+                  <th className="px-4 py-3 text-right">Validados</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-slate-700">
+                {data.byStudy.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
+                      Sin estudios en el rango.
+                    </td>
+                  </tr>
+                ) : (
+                  data.byStudy.map((study) => (
+                    <tr key={study.studyTypeId}>
+                      <td className="px-4 py-3 font-mono text-xs">{study.code}</td>
+                      <td className="px-4 py-3">{study.name}</td>
+                      <td className="px-4 py-3">
+                        {IMAGING_MODALITY_LABELS[study.modality] ?? study.modality}
+                      </td>
+                      <td className="px-4 py-3 text-right">{study.count}</td>
+                      <td className="px-4 py-3 text-right">{study.validated}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </div>
+  );
 }
 
 function LaboratorioTab() {

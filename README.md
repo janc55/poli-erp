@@ -1,6 +1,6 @@
 # Poli-ERP — Sistema de Gestión Integral Policonsultorio UNIOR
 
-Monorepo del sistema de gestión para el Policonsultorio UNIOR. Cubre pacientes, citas, historia clínica electrónica (HCE), facturación, caja OPD, inventario, farmacia, laboratorio, seguros y reportes.
+Monorepo del sistema de gestión para el Policonsultorio UNIOR. Cubre pacientes, citas, historia clínica electrónica (HCE), facturación, caja OPD, inventario, farmacia, laboratorio, imagenología, seguros y reportes.
 
 ## Stack
 
@@ -36,6 +36,7 @@ poli-erp/
 │   │   │   │   ├── documents/             documentos del paciente
 │   │   │   │   ├── prescriptions/         recetas electrónicas + dispensación
 │   │   │   │   ├── lab-orders/            órdenes de laboratorio + resultados
+│   │   │   │   ├── imaging-orders/        órdenes de imagenología + informes
 │   │   │   │   ├── service-catalog/       catálogo de servicios facturables
 │   │   │   │   ├── inventory/             productos, lotes, movimientos, proveedores
 │   │   │   │   └── reports/               dashboard, financiero, clínico, productividad
@@ -119,6 +120,7 @@ pnpm dev
 | Contable         | contable@unior.local   | Conta123!     |
 | Farmacia         | farmacia@unior.local   | Farma123!     |
 | Laboratorio      | lab@unior.local        | Lab123!       |
+| Imagenología     | imagenologia@unior.local | Imagen123!  |
 
 ## Scripts
 
@@ -220,6 +222,16 @@ GET    /api/lab-orders            POST   /api/lab-orders
 GET    /api/lab-orders/pending    POST   /api/lab-orders/:id/results
 GET    /api/lab-orders/exam-types
 
+GET    /api/imaging-orders        POST   /api/imaging-orders
+GET    /api/imaging-orders/pending
+GET    /api/imaging-orders/study-types
+POST   /api/imaging-orders/:id/items/:itemId/acquire
+PUT    /api/imaging-orders/:id/items/:itemId/report
+POST   /api/imaging-orders/:id/validate
+POST   /api/imaging-orders/:id/items/:itemId/correct
+POST   /api/imaging-orders/:id/deliver
+POST   /api/imaging-orders/:id/items/:itemId/attachments
+
 GET    /api/service-catalog       POST   /api/service-catalog
 PUT    /api/service-catalog/:id
 
@@ -282,6 +294,7 @@ GET    /api/reports/clinical?start=&end=
 ## Documentación
 
 - [Identidad visual y modo oscuro](docs/BRAND.md)
+- [Módulo de Imagenología](docs/IMAGING.md)
 - [Despliegue en Dokploy](docs/DEPLOY_DOKPLOY.md)
 - [Checklist de go-live](docs/GO_LIVE_CHECKLIST.md)
 - [Runbook de operaciones](docs/OPERATIONS.md)

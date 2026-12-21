@@ -68,6 +68,7 @@ const ROLE_LABELS: Record<string, string> = {
   ACCOUNTING: 'Contable',
   PHARMACY: 'Farmacia',
   LAB: 'Laboratorio',
+  IMAGING: 'Imagenología',
   PATIENT: 'Paciente',
 };
 
@@ -80,6 +81,7 @@ const ROLE_COLOR: Record<string, string> = {
   ACCOUNTING: 'bg-amber-100 text-amber-700',
   PHARMACY: 'bg-emerald-100 text-emerald-700',
   LAB: 'bg-pink-100 text-pink-700',
+  IMAGING: 'bg-cyan-100 text-cyan-700',
 };
 
 const ROLE_OPTIONS = Object.values(Role).filter((role) => role !== Role.PATIENT);

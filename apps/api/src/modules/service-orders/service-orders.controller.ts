@@ -35,6 +35,7 @@ import {
   Role.NURSE,
   Role.RECEPTION,
   Role.LAB,
+  Role.IMAGING,
   Role.PHARMACY,
 )
 export class ServiceOrdersController {
@@ -101,6 +102,21 @@ export class ServiceOrdersController {
       user.clinicId,
       user.id,
       labOrderId,
+      dto,
+    );
+  }
+
+  @Post('from-imaging-order/:imagingOrderId')
+  @RequirePermissions('service-orders:write')
+  createFromImagingOrder(
+    @CurrentUser() user: AuthUser,
+    @Param('imagingOrderId') imagingOrderId: string,
+    @Body() dto: OriginServiceOrderDto,
+  ) {
+    return this.service.createFromImagingOrder(
+      user.clinicId,
+      user.id,
+      imagingOrderId,
       dto,
     );
   }

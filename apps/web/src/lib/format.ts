@@ -107,6 +107,7 @@ export const SERVICE_ORDER_SOURCE_LABELS: Record<string, string> = {
   APPOINTMENT: 'Cita',
   CONSULTATION: 'Consulta',
   LAB_ORDER: 'Laboratorio',
+  IMAGING_ORDER: 'Imagenología',
   PRESCRIPTION: 'Receta',
   DIRECT_SALE: 'Venta directa',
 };

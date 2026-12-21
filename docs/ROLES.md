@@ -49,6 +49,13 @@
 - Órdenes de laboratorio, resultados y consulta de HCE/documentos.
 - No accede a caja ni contabilidad.
 
+## IMAGING
+
+- Órdenes de imagenología: realiza estudios, registra y valida informes, adjunta archivos y marca entrega.
+- Consulta HCE, pacientes, documentos, órdenes de servicio y reportes en modo lectura.
+- No crea órdenes (las solicita recepción o el médico), no administra catálogos ni accede a caja o contabilidad.
+- Los informes en borrador solo son visibles para administración e imagenología; los médicos ven únicamente informes validados de sus pacientes.
+
 ## PATIENT
 
 - Rol reservado para portal del paciente (fuera del MVP operativo).

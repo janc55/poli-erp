@@ -42,13 +42,19 @@ describe('Admin E2E', () => {
       .expect(200);
 
     expect(Array.isArray(res.body.data)).toBe(true);
-    expect(res.body.data).toHaveLength(9);
+    expect(res.body.data).toHaveLength(10);
 
     const doctor = res.body.data.find(
       (entry: { role: string }) => entry.role === 'DOCTOR',
     );
     expect(doctor).toBeDefined();
     expect(doctor.permissions).toContain('appointments:read');
+    expect(doctor.permissions).toContain('imaging:read');
+    const imaging = res.body.data.find(
+      (entry: { role: string }) => entry.role === 'IMAGING',
+    );
+    expect(imaging).toBeDefined();
+    expect(imaging.permissions).toContain('imaging:validate');
   });
 
   it('lists the permission catalog', async () => {

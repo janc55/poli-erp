@@ -75,6 +75,7 @@ interface ServiceOrder {
   items?: OrderItem[];
   receipts?: ReceiptRef[];
   cancellationReason?: string | null;
+  imagingOrder?: { id: string; orderNumber: string; status: string } | null;
 }
 
 const statusFilters = [
@@ -655,6 +656,11 @@ function OrderDetailModal({
             <p className="font-medium text-slate-900">
               {SERVICE_ORDER_SOURCE_LABELS[order.source] ?? order.source}
             </p>
+            {order.imagingOrder ? (
+              <p className="text-xs text-slate-500">
+                Orden {order.imagingOrder.orderNumber}
+              </p>
+            ) : null}
           </div>
           <div>
             <p className="text-xs text-slate-500">Estado</p>

@@ -21,6 +21,7 @@ export class ReportsController {
     Role.ACCOUNTING,
     Role.PHARMACY,
     Role.LAB,
+    Role.IMAGING,
   )
   dashboard(@CurrentUser() user: AuthUser) {
     return this.service.dashboard(user.clinicId, user);
@@ -98,6 +99,27 @@ export class ReportsController {
       ? new Date(start)
       : new Date(endDate.getTime() - 30 * 24 * 60 * 60 * 1000);
     return this.service.laboratory(user.clinicId, startDate, endDate, user);
+  }
+
+  @Get('imaging')
+  @Roles(
+    Role.SUPER_ADMIN,
+    Role.ADMIN,
+    Role.ACCOUNTING,
+    Role.IMAGING,
+    Role.DOCTOR,
+  )
+  @RequirePermissions('reports:read')
+  imaging(
+    @CurrentUser() user: AuthUser,
+    @Query('start') start?: string,
+    @Query('end') end?: string,
+  ) {
+    const endDate = end ? new Date(end) : new Date();
+    const startDate = start
+      ? new Date(start)
+      : new Date(endDate.getTime() - 30 * 24 * 60 * 60 * 1000);
+    return this.service.imaging(user.clinicId, startDate, endDate, user);
   }
 
   @Get('invoices')

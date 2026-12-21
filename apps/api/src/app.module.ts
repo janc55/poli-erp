@@ -30,6 +30,7 @@ import { CashSessionsModule } from './modules/cash-sessions/cash-sessions.module
 import { DocumentsModule } from './modules/documents/documents.module';
 import { PrescriptionsModule } from './modules/prescriptions/prescriptions.module';
 import { LabOrdersModule } from './modules/lab-orders/lab-orders.module';
+import { ImagingOrdersModule } from './modules/imaging-orders/imaging-orders.module';
 import { ServiceCatalogModule } from './modules/service-catalog/service-catalog.module';
 import { ServiceOrdersModule } from './modules/service-orders/service-orders.module';
 import { ReceiptsModule } from './modules/receipts/receipts.module';
@@ -81,6 +82,7 @@ import {
     DocumentsModule,
     PrescriptionsModule,
     LabOrdersModule,
+    ImagingOrdersModule,
     ServiceCatalogModule,
     ServiceOrdersModule,
     ReceiptsModule,
