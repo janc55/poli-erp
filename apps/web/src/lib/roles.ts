@@ -43,6 +43,36 @@ export const LAB_DELIVER_ROLES = [
 export const LAB_MANAGE_ROLES = ['SUPER_ADMIN', 'ADMIN'];
 export const LAB_CANCEL_ROLES = ['SUPER_ADMIN', 'ADMIN', 'LAB'];
 
+export const IMAGING_VIEW_ROLES = [
+  'SUPER_ADMIN',
+  'ADMIN',
+  'DOCTOR',
+  'RECEPTION',
+  'ACCOUNTING',
+  'IMAGING',
+];
+export const IMAGING_REQUEST_ROLES = [
+  'SUPER_ADMIN',
+  'ADMIN',
+  'DOCTOR',
+  'RECEPTION',
+];
+export const IMAGING_PROCESS_ROLES = ['SUPER_ADMIN', 'ADMIN', 'IMAGING'];
+export const IMAGING_REPORT_VIEW_ROLES = [
+  'SUPER_ADMIN',
+  'ADMIN',
+  'DOCTOR',
+  'IMAGING',
+];
+export const IMAGING_DELIVER_ROLES = [
+  'SUPER_ADMIN',
+  'ADMIN',
+  'IMAGING',
+  'RECEPTION',
+];
+export const IMAGING_MANAGE_ROLES = ['SUPER_ADMIN', 'ADMIN'];
+export const IMAGING_CANCEL_ROLES = ['SUPER_ADMIN', 'ADMIN', 'IMAGING'];
+
 export function hasAnyRole(
   role: string | null | undefined,
   roles: string[],

@@ -22,6 +22,7 @@ interface NotificationRow {
   patient?: { id: string; firstName?: string; lastName?: string } | null;
   appointment?: { id: string; dateTime?: string; status?: string } | null;
   labOrder?: { id: string; orderNumber: string } | null;
+  imagingOrder?: { id: string; orderNumber: string } | null;
 }
 
 const TYPE_LABELS: Record<string, string> = {
@@ -31,6 +32,8 @@ const TYPE_LABELS: Record<string, string> = {
   CANCELLED: 'Cancelación',
   MANUAL: 'Manual',
   LAB_RESULT_READY: 'Resultados de laboratorio',
+  IMAGING_REPORT_READY: 'Informe de imagenología',
+  BOOKING_REQUEST: 'Solicitud de cita',
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -162,7 +165,9 @@ export default function NotificationsPage() {
                       ? formatDate(row.appointment.dateTime, true)
                       : row.labOrder?.orderNumber
                         ? `Orden ${row.labOrder.orderNumber}`
-                        : '—'}
+                        : row.imagingOrder?.orderNumber
+                          ? `Orden ${row.imagingOrder.orderNumber}`
+                          : '—'}
                   </td>
                   <td className="px-4 py-3 text-slate-700">
                     {TYPE_LABELS[row.type] ?? row.type}

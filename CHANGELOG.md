@@ -1,5 +1,14 @@
 # Changelog
 
+## [Sin publicar] — 2026-12-21
+
+### Imagenología
+
+- Nuevo módulo de órdenes de imagenología (Tomografía, Ecografía, Rayos X): catálogo administrable, órdenes internas/externas/directas, bandeja de trabajo, realización con checklist de seguridad, informe narrativo, validación, corrección con trazabilidad, adjuntos y PDF.
+- Nuevo rol `IMAGING` con permisos granulares `imaging:*`, acceso desde HCE, sidebar, Administración y Reportes.
+- Integración con órdenes de servicio (`IMAGING_ORDER`), seguros, adelantos, inventario de insumos y notificación `IMAGING_REPORT_READY`.
+- Estudios demo frecuentes de Tomografía, Ecografía y Rayos X en el seed.
+
 ## [1.1.0] — 2026-12-04
 
 ### Branding y experiencia

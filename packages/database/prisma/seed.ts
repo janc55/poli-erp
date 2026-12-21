@@ -1,4 +1,5 @@
 import {
+  ImagingModality,
   LabValueType,
   PermissionAction,
   PrismaClient,
@@ -234,6 +235,56 @@ const PERMISSIONS: {
     module: 'laboratory',
     action: PermissionAction.WRITE,
   },
+
+  // Imagenología
+  { code: 'imaging:read', module: 'imaging', action: PermissionAction.READ },
+  {
+    code: 'imaging:request',
+    module: 'imaging',
+    action: PermissionAction.WRITE,
+  },
+  {
+    code: 'imaging:perform',
+    module: 'imaging',
+    action: PermissionAction.WRITE,
+  },
+  {
+    code: 'imaging:report',
+    module: 'imaging',
+    action: PermissionAction.WRITE,
+  },
+  {
+    code: 'imaging:validate',
+    module: 'imaging',
+    action: PermissionAction.WRITE,
+  },
+  {
+    code: 'imaging:manage',
+    module: 'imaging',
+    action: PermissionAction.WRITE,
+  },
+  {
+    code: 'imaging:cancel',
+    module: 'imaging',
+    action: PermissionAction.DELETE,
+  },
+  {
+    code: 'imaging:deliver',
+    module: 'imaging',
+    action: PermissionAction.WRITE,
+  },
+
+  // Sitio web público
+  {
+    code: 'site-content:read',
+    module: 'site-content',
+    action: PermissionAction.READ,
+  },
+  {
+    code: 'site-content:write',
+    module: 'site-content',
+    action: PermissionAction.WRITE,
+  },
 ];
 
 const ROLE_PERMISSIONS: Record<Role, string[]> = {
@@ -255,6 +306,8 @@ const ROLE_PERMISSIONS: Record<Role, string[]> = {
     'receipts:read',
     'laboratory:read',
     'laboratory:request',
+    'imaging:read',
+    'imaging:request',
   ],
   NURSE: [
     'patients:read',
@@ -273,6 +326,7 @@ const ROLE_PERMISSIONS: Record<Role, string[]> = {
     'rooms:read',
     'service-orders:read',
     'laboratory:read',
+    'imaging:read',
   ],
   RECEPTION: [
     'patients:read',
@@ -299,6 +353,9 @@ const ROLE_PERMISSIONS: Record<Role, string[]> = {
     'laboratory:read',
     'laboratory:request',
     'laboratory:deliver',
+    'imaging:read',
+    'imaging:request',
+    'imaging:deliver',
   ],
   ACCOUNTING: [
     'billing:read',
@@ -320,6 +377,7 @@ const ROLE_PERMISSIONS: Record<Role, string[]> = {
     'clinic:read',
     'audit:read',
     'laboratory:read',
+    'imaging:read',
   ],
   PHARMACY: [
     'inventory:read',
@@ -345,6 +403,20 @@ const ROLE_PERMISSIONS: Record<Role, string[]> = {
     'laboratory:validate',
     'laboratory:cancel',
     'laboratory:deliver',
+  ],
+  IMAGING: [
+    'medical-records:read',
+    'patients:read',
+    'documents:read',
+    'reports:read',
+    'service-orders:read',
+    'receipts:read',
+    'imaging:read',
+    'imaging:perform',
+    'imaging:report',
+    'imaging:validate',
+    'imaging:cancel',
+    'imaging:deliver',
   ],
   PATIENT: [],
 };
@@ -500,6 +572,20 @@ async function main() {
     `   🔐 ${PERMISSIONS.length} permisos, ${Object.keys(ROLE_PERMISSIONS).length} roles configurados`,
   );
 
+  // Traumatología debe existir en toda sede, incluso en instalaciones nuevas.
+  const trauma = await prisma.specialty.upsert({
+    where: { clinicId_code: { clinicId: clinic.id, code: 'TRAUMA' } },
+    update: {},
+    create: {
+      clinicId: clinic.id,
+      code: 'TRAUMA',
+      name: 'Traumatología',
+      description:
+        'Diagnóstico y tratamiento de lesiones del sistema musculoesquelético',
+    },
+    select: { id: true },
+  });
+
   // ─── Datos demo: especialidades y consultorios ────────
   let medGen: { id: string } | null = null;
   if (seedDemoData) {
@@ -525,6 +611,12 @@ async function main() {
         description: 'Diagnóstico y tratamiento cardiovascular',
       },
       { code: 'DERMA', name: 'Dermatología', description: 'Salud de la piel' },
+      {
+        code: 'TRAUMA',
+        name: 'Traumatología',
+        description:
+          'Diagnóstico y tratamiento de lesiones del sistema musculoesquelético',
+      },
     ];
 
     for (const s of specialties) {
@@ -797,6 +889,457 @@ async function main() {
     }
   }
 
+  // ─── Datos demo: catálogo de imagenología ─────────────
+  if (seedDemoData) {
+    const existingImagingStudies = await prisma.imagingStudyType.count({
+      where: { clinicId: clinic.id },
+    });
+    if (existingImagingStudies === 0) {
+      const imagingStudies = [
+        // Tomografía
+        {
+          code: 'EST-CT001',
+          serviceCode: 'IMG-CT001',
+          name: 'Tomografía de cráneo simple',
+          modality: ImagingModality.CT,
+          category: 'Tomografía',
+          bodyPart: 'Cráneo',
+          description: 'Estudio tomográfico de cráneo sin contraste.',
+          preparationInstructions:
+            'Retira objetos metálicos del cabello y accesorios. Informa si existe embarazo.',
+          price: 450,
+          durationMinutes: 15,
+          turnaroundHours: 4,
+          requiresMedicalOrder: true,
+          requiresContrast: false,
+          requiresPregnancyCheck: true,
+        },
+        {
+          code: 'EST-CT002',
+          serviceCode: 'IMG-CT002',
+          name: 'Tomografía de tórax simple',
+          modality: ImagingModality.CT,
+          category: 'Tomografía',
+          bodyPart: 'Tórax',
+          description: 'Estudio tomográfico de tórax sin contraste.',
+          preparationInstructions:
+            'Retira objetos metálicos de la zona. Informa si existe embarazo.',
+          price: 520,
+          durationMinutes: 15,
+          turnaroundHours: 4,
+          requiresMedicalOrder: true,
+          requiresContrast: false,
+          requiresPregnancyCheck: true,
+        },
+        {
+          code: 'EST-CT003',
+          serviceCode: 'IMG-CT003',
+          name: 'Tomografía de abdomen y pelvis simple',
+          modality: ImagingModality.CT,
+          category: 'Tomografía',
+          bodyPart: 'Abdomen y pelvis',
+          description: 'Estudio tomográfico de abdomen y pelvis sin contraste.',
+          preparationInstructions:
+            'Ayuno de 4 horas si el médico lo indica. Informa si existe embarazo.',
+          price: 650,
+          durationMinutes: 20,
+          turnaroundHours: 6,
+          requiresMedicalOrder: true,
+          requiresContrast: false,
+          requiresPregnancyCheck: true,
+        },
+        {
+          code: 'EST-CT004',
+          serviceCode: 'IMG-CT004',
+          name: 'Tomografía de abdomen y pelvis con contraste',
+          modality: ImagingModality.CT,
+          category: 'Tomografía',
+          bodyPart: 'Abdomen y pelvis',
+          description: 'Estudio tomográfico con administración de medio de contraste.',
+          preparationInstructions:
+            'Ayuno de 4 a 6 horas. Informa alergias, embarazo o problemas renales. Lleva creatinina reciente si la tienes.',
+          price: 850,
+          durationMinutes: 25,
+          turnaroundHours: 6,
+          requiresMedicalOrder: true,
+          requiresContrast: true,
+          requiresPregnancyCheck: true,
+        },
+        {
+          code: 'EST-CT005',
+          serviceCode: 'IMG-CT005',
+          name: 'Tomografía de columna lumbar simple',
+          modality: ImagingModality.CT,
+          category: 'Tomografía',
+          bodyPart: 'Columna lumbar',
+          description: 'Estudio tomográfico de columna lumbar sin contraste.',
+          preparationInstructions:
+            'Retira objetos metálicos. Informa si existe embarazo.',
+          price: 520,
+          durationMinutes: 15,
+          turnaroundHours: 4,
+          requiresMedicalOrder: true,
+          requiresContrast: false,
+          requiresPregnancyCheck: true,
+        },
+        // Ecografía
+        {
+          code: 'EST-US001',
+          serviceCode: 'IMG-US001',
+          name: 'Ecografía abdominal',
+          modality: ImagingModality.ULTRASOUND,
+          category: 'Ecografía',
+          bodyPart: 'Abdomen',
+          description: 'Evaluación ecográfica de órganos abdominales.',
+          preparationInstructions:
+            'Ayuno de 6 a 8 horas. No fumar ni masticar chicle durante el ayuno.',
+          price: 180,
+          durationMinutes: 20,
+          turnaroundHours: 1,
+          requiresMedicalOrder: false,
+          requiresContrast: false,
+          requiresPregnancyCheck: false,
+        },
+        {
+          code: 'EST-US002',
+          serviceCode: 'IMG-US002',
+          name: 'Ecografía obstétrica',
+          modality: ImagingModality.ULTRASOUND,
+          category: 'Ecografía',
+          bodyPart: 'Pelvis / obstetricia',
+          description: 'Evaluación ecográfica del embarazo y seguimiento gestacional.',
+          preparationInstructions:
+            'Acude con vejiga moderadamente llena si el médico lo indica. Lleva controles previos.',
+          price: 200,
+          durationMinutes: 25,
+          turnaroundHours: 1,
+          requiresMedicalOrder: true,
+          requiresContrast: false,
+          requiresPregnancyCheck: false,
+        },
+        {
+          code: 'EST-US003',
+          serviceCode: 'IMG-US003',
+          name: 'Ecografía transvaginal',
+          modality: ImagingModality.ULTRASOUND,
+          category: 'Ecografía',
+          bodyPart: 'Pelvis',
+          description: 'Evaluación ecográfica ginecológica por vía transvaginal.',
+          preparationInstructions: 'Acude con vejiga vacía.',
+          price: 200,
+          durationMinutes: 20,
+          turnaroundHours: 1,
+          requiresMedicalOrder: true,
+          requiresContrast: false,
+          requiresPregnancyCheck: false,
+        },
+        {
+          code: 'EST-US004',
+          serviceCode: 'IMG-US004',
+          name: 'Ecografía renal y de vías urinarias',
+          modality: ImagingModality.ULTRASOUND,
+          category: 'Ecografía',
+          bodyPart: 'Riñones y vías urinarias',
+          description: 'Evaluación ecográfica de riñones, uréteres y vejiga.',
+          preparationInstructions:
+            'Buena hidratación. Acude con vejiga llena si el médico lo indica.',
+          price: 200,
+          durationMinutes: 20,
+          turnaroundHours: 1,
+          requiresMedicalOrder: true,
+          requiresContrast: false,
+          requiresPregnancyCheck: false,
+        },
+        {
+          code: 'EST-US005',
+          serviceCode: 'IMG-US005',
+          name: 'Ecografía de tiroides',
+          modality: ImagingModality.ULTRASOUND,
+          category: 'Ecografía',
+          bodyPart: 'Cuello / tiroides',
+          description: 'Evaluación ecográfica de la glándula tiroides y cuello.',
+          preparationInstructions: 'No requiere preparación especial.',
+          price: 180,
+          durationMinutes: 15,
+          turnaroundHours: 1,
+          requiresMedicalOrder: true,
+          requiresContrast: false,
+          requiresPregnancyCheck: false,
+        },
+        {
+          code: 'EST-US006',
+          serviceCode: 'IMG-US006',
+          name: 'Ecografía Doppler vascular',
+          modality: ImagingModality.ULTRASOUND,
+          category: 'Ecografía',
+          bodyPart: 'Vascular',
+          description: 'Estudio Doppler para evaluación del flujo vascular.',
+          preparationInstructions: 'No requiere ayuno salvo indicación médica.',
+          price: 280,
+          durationMinutes: 30,
+          turnaroundHours: 2,
+          requiresMedicalOrder: true,
+          requiresContrast: false,
+          requiresPregnancyCheck: false,
+        },
+        // Rayos X
+        {
+          code: 'EST-XR001',
+          serviceCode: 'IMG-XR001',
+          name: 'Radiografía de tórax PA',
+          modality: ImagingModality.X_RAY,
+          category: 'Rayos X',
+          bodyPart: 'Tórax',
+          description: 'Radiografía de tórax en proyección posteroanterior.',
+          preparationInstructions:
+            'Retira objetos metálicos y joyas. Informa si existe embarazo.',
+          price: 90,
+          durationMinutes: 10,
+          turnaroundHours: 2,
+          requiresMedicalOrder: true,
+          requiresContrast: false,
+          requiresPregnancyCheck: true,
+        },
+        {
+          code: 'EST-XR002',
+          serviceCode: 'IMG-XR002',
+          name: 'Radiografía de columna cervical',
+          modality: ImagingModality.X_RAY,
+          category: 'Rayos X',
+          bodyPart: 'Columna cervical',
+          description: 'Radiografía de columna cervical en proyecciones indicadas.',
+          preparationInstructions:
+            'Retira objetos metálicos y joyas. Informa si existe embarazo.',
+          price: 110,
+          durationMinutes: 10,
+          turnaroundHours: 2,
+          requiresMedicalOrder: true,
+          requiresContrast: false,
+          requiresPregnancyCheck: true,
+        },
+        {
+          code: 'EST-XR003',
+          serviceCode: 'IMG-XR003',
+          name: 'Radiografía de columna lumbar',
+          modality: ImagingModality.X_RAY,
+          category: 'Rayos X',
+          bodyPart: 'Columna lumbar',
+          description: 'Radiografía de columna lumbar en proyecciones indicadas.',
+          preparationInstructions:
+            'Retira objetos metálicos y joyas. Informa si existe embarazo.',
+          price: 110,
+          durationMinutes: 10,
+          turnaroundHours: 2,
+          requiresMedicalOrder: true,
+          requiresContrast: false,
+          requiresPregnancyCheck: true,
+        },
+        {
+          code: 'EST-XR004',
+          serviceCode: 'IMG-XR004',
+          name: 'Radiografía de rodilla',
+          modality: ImagingModality.X_RAY,
+          category: 'Rayos X',
+          bodyPart: 'Rodilla',
+          description: 'Radiografía de rodilla en proyecciones indicadas.',
+          preparationInstructions:
+            'Retira objetos metálicos de la zona. Informa si existe embarazo.',
+          price: 100,
+          durationMinutes: 10,
+          turnaroundHours: 2,
+          requiresMedicalOrder: true,
+          requiresContrast: false,
+          requiresPregnancyCheck: true,
+        },
+        {
+          code: 'EST-XR005',
+          serviceCode: 'IMG-XR005',
+          name: 'Radiografía de hombro',
+          modality: ImagingModality.X_RAY,
+          category: 'Rayos X',
+          bodyPart: 'Hombro',
+          description: 'Radiografía de hombro en proyecciones indicadas.',
+          preparationInstructions:
+            'Retira objetos metálicos de la zona. Informa si existe embarazo.',
+          price: 100,
+          durationMinutes: 10,
+          turnaroundHours: 2,
+          requiresMedicalOrder: true,
+          requiresContrast: false,
+          requiresPregnancyCheck: true,
+        },
+        {
+          code: 'EST-XR006',
+          serviceCode: 'IMG-XR006',
+          name: 'Radiografía de abdomen simple',
+          modality: ImagingModality.X_RAY,
+          category: 'Rayos X',
+          bodyPart: 'Abdomen',
+          description: 'Radiografía simple de abdomen en proyección indicada.',
+          preparationInstructions:
+            'Retira objetos metálicos y joyas. Informa si existe embarazo.',
+          price: 110,
+          durationMinutes: 10,
+          turnaroundHours: 2,
+          requiresMedicalOrder: true,
+          requiresContrast: false,
+          requiresPregnancyCheck: true,
+        },
+        {
+          code: 'EST-XR007',
+          serviceCode: 'IMG-XR007',
+          name: 'Radiografía de senos paranasales',
+          modality: ImagingModality.X_RAY,
+          category: 'Rayos X',
+          bodyPart: 'Cara / senos paranasales',
+          description: 'Radiografía de senos paranasales en proyecciones indicadas.',
+          preparationInstructions:
+            'Retira objetos metálicos de la cabeza. Informa si existe embarazo.',
+          price: 110,
+          durationMinutes: 10,
+          turnaroundHours: 2,
+          requiresMedicalOrder: true,
+          requiresContrast: false,
+          requiresPregnancyCheck: true,
+        },
+      ];
+
+      for (const study of imagingStudies) {
+        const serviceItem = await prisma.serviceCatalogItem.create({
+          data: {
+            clinicId: clinic.id,
+            code: study.serviceCode,
+            area: ServiceArea.IMAGING,
+            name: study.name,
+            description: study.category,
+            price: study.price,
+            isActive: true,
+          },
+        });
+        await prisma.imagingStudyType.create({
+          data: {
+            clinicId: clinic.id,
+            code: study.code,
+            name: study.name,
+            modality: study.modality,
+            category: study.category,
+            bodyPart: study.bodyPart,
+            description: study.description,
+            preparationInstructions: study.preparationInstructions,
+            durationMinutes: study.durationMinutes,
+            turnaroundHours: study.turnaroundHours,
+            requiresMedicalOrder: study.requiresMedicalOrder,
+            requiresContrast: study.requiresContrast,
+            requiresPregnancyCheck: study.requiresPregnancyCheck,
+            price: study.price,
+            isActive: true,
+            serviceCatalogItemId: serviceItem.id,
+          },
+        });
+      }
+    }
+  }
+
+  // ─── Datos demo: sitio web público ────────────────────
+  if (seedDemoData) {
+    const newsCount = await prisma.newsArticle.count({
+      where: { clinicId: clinic.id },
+    });
+    if (newsCount === 0) {
+      await prisma.newsArticle.createMany({
+        data: [
+          {
+            clinicId: clinic.id,
+            slug: 'nuevo-servicio-de-tomografia',
+            title: 'Nuevo servicio de tomografía en el Policonsultorio UNIOR',
+            excerpt:
+              'Incorporamos tecnología de tomografía computarizada para estudios con y sin contraste.',
+            content:
+              'El Policonsultorio UNIOR incorpora un servicio de **tomografía computarizada** para apoyar el diagnóstico oportuno de nuestros pacientes.\n\n## Estudios disponibles\n\n- Abdomen y pelvis\n- Cerebro y base de cráneo\n- Columna y cuello\n- Tórax\n- Estudios con y sin contraste\n\nPara solicitar una cita puedes escribirnos por WhatsApp o comunicarte con recepción.',
+            category: 'Servicios',
+            published: true,
+            publishedAt: new Date('2026-11-20T14:00:00.000Z'),
+            featured: true,
+            seoTitle: 'Nuevo servicio de tomografía | Policonsultorio UNIOR',
+            seoDescription:
+              'Estudios de tomografía computarizada con y sin contraste en el Policonsultorio UNIOR.',
+          },
+          {
+            clinicId: clinic.id,
+            slug: 'recomendaciones-para-tu-analisis-de-laboratorio',
+            title: 'Recomendaciones para tu análisis de laboratorio',
+            excerpt:
+              'Pequeños hábitos antes de tu examen pueden mejorar la calidad de los resultados.',
+            content:
+              'Antes de realizar un análisis de laboratorio, ten en cuenta estas recomendaciones generales:\n\n1. Confirma si tu examen requiere ayuno.\n2. Mantén una buena hidratación salvo indicación médica.\n3. Informa los medicamentos que estás tomando.\n4. Lleva tu documento de identidad y tu orden médica si corresponde.\n\nNuestro equipo de laboratorio está disponible para orientarte.',
+            category: 'Salud',
+            published: true,
+            publishedAt: new Date('2026-12-02T13:30:00.000Z'),
+            featured: false,
+          },
+          {
+            clinicId: clinic.id,
+            slug: 'atencion-en-nuestras-especialidades',
+            title: 'Atención integral en nuestras especialidades médicas',
+            excerpt:
+              'Pediatría, ginecología, medicina interna, medicina general y traumatología.',
+            content:
+              'Contamos con profesionales comprometidos con la salud de toda la familia.\n\n## Especialidades\n\n- Pediatría\n- Ginecología y obstetricia\n- Medicina interna\n- Medicina general y preventiva\n- Traumatología\n- Cardiología y dermatología\n\nAgenda tu cita en línea desde nuestro sitio web.',
+            category: 'Institucional',
+            published: true,
+            publishedAt: new Date('2026-12-10T15:00:00.000Z'),
+            featured: false,
+          },
+        ],
+      });
+    }
+
+    const promotionCount = await prisma.promotion.count({
+      where: { clinicId: clinic.id },
+    });
+    if (promotionCount === 0) {
+      const now = new Date();
+      const start = new Date(now);
+      start.setDate(start.getDate() - 3);
+      const end = new Date(now);
+      end.setDate(end.getDate() + 30);
+      await prisma.promotion.createMany({
+        data: [
+          {
+            clinicId: clinic.id,
+            slug: 'chequeo-preventivo',
+            title: 'Chequeo preventivo integral',
+            shortDescription:
+              'Evaluación médica general con control de signos vitales y orientación preventiva.',
+            fullDescription:
+              'Incluye consulta de medicina general, evaluación de signos vitales y recomendaciones para un plan de prevención personalizado.',
+            discountPercentage: 15,
+            validityNotes: 'Vigente hasta agotar cupos del mes.',
+            startDate: start,
+            endDate: end,
+            isActive: true,
+            isFeatured: true,
+          },
+          {
+            clinicId: clinic.id,
+            slug: 'control-de-nino-sano',
+            title: 'Control de niño sano',
+            shortDescription:
+              'Seguimiento pediátrico del crecimiento y desarrollo con descuento especial.',
+            fullDescription:
+              'Acompañamiento pediátrico para el control del crecimiento, desarrollo y esquema de vacunación.',
+            discountPercentage: 10,
+            validityNotes: 'Aplica para primeros controles del mes.',
+            startDate: start,
+            endDate: end,
+            isActive: true,
+            isFeatured: false,
+          },
+        ],
+      });
+    }
+  }
+
   // ─── Códigos CIE-10 ───────────────────────────────────
   const cie10Samples = [
     {
@@ -903,6 +1446,20 @@ async function main() {
     });
     if (medGen) await ensureDoctorSpecialty(doctor.id, medGen.id);
 
+    const traumaDoctor = await ensureUser(clinic.id, {
+      email: 'traumatologia@unior.local',
+      password: 'Doctor123!',
+      firstName: 'Carlos',
+      lastName: 'Mendoza',
+      dni: '00000000009',
+      phone: '809-555-0109',
+      role: Role.DOCTOR,
+      title: 'Traumatólogo',
+      licenseNumber: 'MED-54321',
+      schedules: fullWeek,
+    });
+    await ensureDoctorSpecialty(traumaDoctor.id, trauma.id);
+
     await ensureUser(clinic.id, {
       email: 'admin2@unior.local',
       password: 'Admin123!',
@@ -967,6 +1524,18 @@ async function main() {
       role: Role.LAB,
       title: 'Bioanalista',
       licenseNumber: 'LAB-99887',
+    });
+
+    await ensureUser(clinic.id, {
+      email: 'imagenologia@unior.local',
+      password: 'Imagen123!',
+      firstName: 'Elena',
+      lastName: 'Torres',
+      dni: '00000000010',
+      phone: '809-555-0109',
+      role: Role.IMAGING,
+      title: 'Tecnóloga médica en imagenología',
+      licenseNumber: 'IMG-77441',
     });
   }
 
@@ -1150,6 +1719,7 @@ async function main() {
     console.log('   💰 Contable:          contable@unior.local / Conta123!');
     console.log('   💊 Farmacia:          farmacia@unior.local / Farma123!');
     console.log('   🧪 Laboratorio:       lab@unior.local / Lab123!');
+    console.log('   🩻 Imagenología:      imagenologia@unior.local / Imagen123!');
   } else {
     console.log('   👤 Super Admin creado desde variables SUPER_ADMIN_*');
   }

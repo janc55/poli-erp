@@ -7,6 +7,7 @@ export enum Role {
   ACCOUNTING = 'ACCOUNTING',
   PHARMACY = 'PHARMACY',
   LAB = 'LAB',
+  IMAGING = 'IMAGING',
   PATIENT = 'PATIENT',
 }
 
@@ -55,6 +56,7 @@ export enum ServiceOrderSource {
   APPOINTMENT = 'APPOINTMENT',
   CONSULTATION = 'CONSULTATION',
   LAB_ORDER = 'LAB_ORDER',
+  IMAGING_ORDER = 'IMAGING_ORDER',
   PRESCRIPTION = 'PRESCRIPTION',
   DIRECT_SALE = 'DIRECT_SALE',
 }
@@ -77,6 +79,8 @@ export enum DocumentSequenceType {
   JOURNAL_INCOME = 'JOURNAL_INCOME',
   JOURNAL_EXPENSE = 'JOURNAL_EXPENSE',
   JOURNAL_TRANSFER = 'JOURNAL_TRANSFER',
+  LAB_ORDER = 'LAB_ORDER',
+  IMAGING_ORDER = 'IMAGING_ORDER',
 }
 
 export enum AccountType {
@@ -160,6 +164,7 @@ export const PHASE2_MODULES = [
   'inventory',
   'pharmacy',
   'laboratory',
+  'imaging',
   'insurance',
   'accounting',
 ] as const;

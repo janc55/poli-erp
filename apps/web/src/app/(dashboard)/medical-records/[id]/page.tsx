@@ -13,14 +13,25 @@ import {
   Pill,
   Printer,
   Save,
+  ScanLine,
   X,
 } from 'lucide-react';
 import { api, downloadFile } from '@/lib/api/client';
 import { useAuth } from '@/hooks/useAuth';
 import { formatDate, statusColor, statusLabel } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { LAB_REQUEST_ROLES, hasAnyRole } from '@/lib/roles';
+import {
+  IMAGING_REQUEST_ROLES,
+  LAB_REQUEST_ROLES,
+  hasAnyRole,
+} from '@/lib/roles';
 import { LAB_STATUS_LABELS, labStatusColor } from '@/lib/lab';
+import {
+  IMAGING_MODALITY_LABELS,
+  IMAGING_STATUS_LABELS,
+  ImagingOrder,
+  imagingStatusColor,
+} from '@/lib/imaging';
 
 interface Patient {
   id: string;
@@ -137,6 +148,7 @@ const TABS = [
   { key: 'diag', label: 'Diagnósticos', icon: ClipboardList },
   { key: 'pres', label: 'Prescripciones', icon: Pill },
   { key: 'lab', label: 'Órdenes lab', icon: FlaskConical },
+  { key: 'img', label: 'Imagenología', icon: ScanLine },
   { key: 'ver', label: 'Versiones', icon: History },
   { key: 'act', label: 'Acciones', icon: Edit },
 ] as const;
@@ -148,6 +160,7 @@ export default function MedicalRecordDetailPage() {
   const id = params?.id;
   const { user } = useAuth();
   const canRequestLab = hasAnyRole(user?.role, LAB_REQUEST_ROLES);
+  const canRequestImaging = hasAnyRole(user?.role, IMAGING_REQUEST_ROLES);
 
   const [record, setRecord] = useState<MedicalRecord | null>(null);
   const [loading, setLoading] = useState(true);
@@ -156,6 +169,7 @@ export default function MedicalRecordDetailPage() {
   const [versions, setVersions] = useState<Version[]>([]);
   const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
   const [labOrders, setLabOrders] = useState<LabOrder[]>([]);
+  const [imagingOrders, setImagingOrders] = useState<ImagingOrder[]>([]);
   const [dataLoading, setDataLoading] = useState(false);
 
   const [editModalOpen, setEditModalOpen] = useState(false);
@@ -188,9 +202,10 @@ export default function MedicalRecordDetailPage() {
     if (!record) return;
     setDataLoading(true);
     try {
-      const [presResult, labResult] = await Promise.allSettled([
+      const [presResult, labResult, imagingResult] = await Promise.allSettled([
         api.prescriptions.byPatient(record.patient?.id ?? record.patientId ?? ''),
         api.lab.list({ medicalRecordId: id ?? '', limit: 100 }),
+        api.imaging.list({ medicalRecordId: id ?? '', limit: 100 }),
       ]);
       if (presResult.status === 'fulfilled') {
         setPrescriptions(
@@ -201,6 +216,9 @@ export default function MedicalRecordDetailPage() {
       }
       if (labResult.status === 'fulfilled') {
         setLabOrders((labResult.value.data ?? []) as LabOrder[]);
+      }
+      if (imagingResult.status === 'fulfilled') {
+        setImagingOrders((imagingResult.value.data ?? []) as ImagingOrder[]);
       }
     } catch (e) {
       console.error(e);
@@ -323,6 +341,15 @@ export default function MedicalRecordDetailPage() {
               items={labOrders}
               loading={dataLoading}
               canRequest={canRequestLab}
+              patientId={record.patient?.id ?? record.patientId}
+              medicalRecordId={record.id}
+            />
+          )}
+          {tab === 'img' && (
+            <ImagingTab
+              items={imagingOrders}
+              loading={dataLoading}
+              canRequest={canRequestImaging}
               patientId={record.patient?.id ?? record.patientId}
               medicalRecordId={record.id}
             />
@@ -496,6 +523,76 @@ function PrescriptionsTab({ items, loading }: { items: Prescription[]; loading: 
         </li>
       ))}
     </ul>
+  );
+}
+
+function ImagingTab({
+  items,
+  loading,
+  canRequest,
+  patientId,
+  medicalRecordId,
+}: {
+  items: ImagingOrder[];
+  loading: boolean;
+  canRequest: boolean;
+  patientId?: string;
+  medicalRecordId: string;
+}) {
+  if (loading) return <p className="text-sm text-slate-500">Cargando...</p>;
+  return (
+    <div className="space-y-4">
+      {canRequest ? (
+        <div className="flex justify-end">
+          <Link
+            href={`/imaging-orders/new?source=INTERNAL&patientId=${encodeURIComponent(
+              patientId ?? '',
+            )}&medicalRecordId=${encodeURIComponent(medicalRecordId)}`}
+            className="inline-flex items-center gap-2 rounded-lg bg-primary-600 px-3 py-2 text-sm font-medium text-white hover:bg-primary-700"
+          >
+            <ScanLine className="h-4 w-4" /> Nueva orden de imagenología
+          </Link>
+        </div>
+      ) : null}
+      {items.length === 0 ? (
+        <p className="text-sm text-slate-500">Sin órdenes de imagenología.</p>
+      ) : (
+        <ul className="divide-y divide-slate-100">
+          {items.map((order) => (
+            <li
+              key={order.id}
+              className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"
+            >
+              <div className="min-w-0">
+                <Link
+                  href={`/imaging-orders/${order.id}`}
+                  className="font-medium text-slate-900 hover:text-primary-700"
+                >
+                  {order.orderNumber}
+                </Link>
+                <p className="text-xs text-slate-500">
+                  {order.items
+                    .map(
+                      (item) =>
+                        `${item.studyName} (${IMAGING_MODALITY_LABELS[item.modality] ?? item.modality})`,
+                    )
+                    .join(', ') || 'Estudio'}{' '}
+                  · {formatDate(order.createdAt, true)}
+                </p>
+              </div>
+              <span
+                className={cn(
+                  'rounded-full px-2.5 py-0.5 text-xs font-medium',
+                  imagingStatusColor(order.status),
+                )}
+              >
+                {IMAGING_STATUS_LABELS[order.status] ?? order.status}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

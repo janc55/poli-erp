@@ -353,6 +353,11 @@ export const api = {
         `/service-orders/from-lab-order/${labOrderId}`,
         { method: 'POST', body: JSON.stringify(data) },
       ),
+    fromImagingOrder: (imagingOrderId: string, data: unknown = {}) =>
+      rawRequest<ApiResponse<unknown>>(
+        `/service-orders/from-imaging-order/${imagingOrderId}`,
+        { method: 'POST', body: JSON.stringify(data) },
+      ),
     fromPrescription: (prescriptionId: string, data: unknown = {}) =>
       rawRequest<ApiResponse<unknown>>(
         `/service-orders/from-prescription/${prescriptionId}`,
@@ -609,6 +614,58 @@ export const api = {
       rawRequest(`/prescriptions/${id}/dispense`, { method: 'POST' }),
   },
 
+  // Contenido del sitio web
+  siteContent: {
+    newsList: (params?: Record<string, string | number>) =>
+      rawRequest<
+        ApiResponse<unknown[]> & {
+          meta?: { total: number; page: number; limit: number; totalPages: number };
+        }
+      >(
+        `/site-content/news${
+          params
+            ? '?' + new URLSearchParams(params as Record<string, string>).toString()
+            : ''
+        }`,
+      ),
+    createNews: (data: unknown) =>
+      rawRequest<ApiResponse<unknown>>('/site-content/news', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    updateNews: (id: string, data: unknown) =>
+      rawRequest<ApiResponse<unknown>>(`/site-content/news/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+    deleteNews: (id: string) =>
+      rawRequest(`/site-content/news/${id}`, { method: 'DELETE' }),
+    promotionsList: (params?: Record<string, string | number>) =>
+      rawRequest<
+        ApiResponse<unknown[]> & {
+          meta?: { total: number; page: number; limit: number; totalPages: number };
+        }
+      >(
+        `/site-content/promotions${
+          params
+            ? '?' + new URLSearchParams(params as Record<string, string>).toString()
+            : ''
+        }`,
+      ),
+    createPromotion: (data: unknown) =>
+      rawRequest<ApiResponse<unknown>>('/site-content/promotions', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    updatePromotion: (id: string, data: unknown) =>
+      rawRequest<ApiResponse<unknown>>(`/site-content/promotions/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+    deletePromotion: (id: string) =>
+      rawRequest(`/site-content/promotions/${id}`, { method: 'DELETE' }),
+  },
+
   // Lab orders
   lab: {
     list: (params?: Record<string, string | number>) =>
@@ -688,6 +745,107 @@ export const api = {
       rawRequest(`/lab-orders/exam-types/${id}/deactivate`, { method: 'PATCH' }),
     activateExamType: (id: string) =>
       rawRequest(`/lab-orders/exam-types/${id}/activate`, { method: 'PATCH' }),
+  },
+
+  // Imaging orders
+  imaging: {
+    list: (params?: Record<string, string | number>) =>
+      rawRequest<
+        ApiResponse<unknown[]> & {
+          meta?: { total: number; page: number; limit: number; totalPages: number };
+          summary?: {
+            requested: number;
+            inProgress: number;
+            completed: number;
+            cancelled: number;
+            all: number;
+          };
+        }
+      >(
+        `/imaging-orders${
+          params
+            ? '?' + new URLSearchParams(params as Record<string, string>).toString()
+            : ''
+        }`,
+      ),
+    pending: () => rawRequest<ApiResponse<unknown[]>>('/imaging-orders/pending'),
+    get: (id: string) => rawRequest<ApiResponse<unknown>>(`/imaging-orders/${id}`),
+    studyTypes: (includeInactive = false) =>
+      rawRequest<ApiResponse<unknown[]>>(
+        `/imaging-orders/study-types${includeInactive ? '?includeInactive=true' : ''}`,
+      ),
+    create: (data: unknown) =>
+      rawRequest<ApiResponse<unknown>>('/imaging-orders', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    acquire: (id: string, itemId: string, data: unknown = {}) =>
+      rawRequest<ApiResponse<unknown>>(
+        `/imaging-orders/${id}/items/${itemId}/acquire`,
+        {
+          method: 'POST',
+          body: JSON.stringify(data),
+        },
+      ),
+    saveReport: (id: string, itemId: string, data: unknown) =>
+      rawRequest<ApiResponse<unknown>>(
+        `/imaging-orders/${id}/items/${itemId}/report`,
+        {
+          method: 'PUT',
+          body: JSON.stringify(data),
+        },
+      ),
+    validate: (id: string, data: unknown = {}) =>
+      rawRequest<ApiResponse<unknown>>(`/imaging-orders/${id}/validate`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    correctReport: (id: string, itemId: string, data: unknown) =>
+      rawRequest<ApiResponse<unknown>>(
+        `/imaging-orders/${id}/items/${itemId}/correct`,
+        {
+          method: 'POST',
+          body: JSON.stringify(data),
+        },
+      ),
+    cancel: (id: string, reason: string) =>
+      rawRequest<ApiResponse<unknown>>(`/imaging-orders/${id}/cancel`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      }),
+    deliver: (id: string, method = 'PRINT') =>
+      rawRequest<ApiResponse<unknown>>(`/imaging-orders/${id}/deliver`, {
+        method: 'POST',
+        body: JSON.stringify({ method }),
+      }),
+    uploadAttachment: (id: string, itemId: string, formData: FormData) =>
+      uploadFile<ApiResponse<unknown>>(
+        `/imaging-orders/${id}/items/${itemId}/attachments`,
+        formData,
+      ),
+    deleteAttachment: (id: string, attachmentId: string) =>
+      rawRequest<ApiResponse<unknown>>(
+        `/imaging-orders/${id}/attachments/${attachmentId}`,
+        { method: 'DELETE' },
+      ),
+    createStudyType: (data: unknown) =>
+      rawRequest<ApiResponse<unknown>>('/imaging-orders/study-types', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    updateStudyType: (id: string, data: unknown) =>
+      rawRequest<ApiResponse<unknown>>(`/imaging-orders/study-types/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+    deactivateStudyType: (id: string) =>
+      rawRequest(`/imaging-orders/study-types/${id}/deactivate`, {
+        method: 'PATCH',
+      }),
+    activateStudyType: (id: string) =>
+      rawRequest(`/imaging-orders/study-types/${id}/activate`, {
+        method: 'PATCH',
+      }),
   },
 
   // Accounting
@@ -857,6 +1015,7 @@ export const api = {
         activeDoctors: number;
         newPatientsToday: number | null;
         pendingLabOrders: number;
+        pendingImagingOrders: number;
         appointmentsByStatus: {
           scheduled: number;
           confirmed: number;
@@ -891,6 +1050,10 @@ export const api = {
     laboratory: (start: string, end: string) =>
       rawRequest<ApiResponse<unknown>>(
         `/reports/laboratory?start=${start}&end=${end}`,
+      ),
+    imaging: (start: string, end: string) =>
+      rawRequest<ApiResponse<unknown>>(
+        `/reports/imaging?start=${start}&end=${end}`,
       ),
   },
 };

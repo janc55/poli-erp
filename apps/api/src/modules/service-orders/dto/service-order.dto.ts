@@ -36,6 +36,11 @@ export class CreateServiceOrderItemDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  imagingStudyTypeId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
   description?: string;
 
   @ApiProperty({ default: 1 })
@@ -75,6 +80,11 @@ export class CreateServiceOrderDto {
   @IsOptional()
   @IsString()
   labOrderId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  imagingOrderId?: string;
 
   @ApiPropertyOptional()
   @IsOptional()

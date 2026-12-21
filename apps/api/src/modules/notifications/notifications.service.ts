@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import {
   AppointmentStatus,
+  ImagingOrderSource,
   LabOrderSource,
   NotificationStatus,
   NotificationType,
@@ -27,6 +28,7 @@ interface AppointmentForNotification {
   dateTime: Date;
   duration: number;
   status: AppointmentStatus;
+  bookedOnline: boolean;
   clinic: { name: string; timezone: string };
   patient: {
     id: string;
@@ -110,6 +112,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
           patient: { select: { id: true, firstName: true, lastName: true } },
           appointment: { select: { id: true, dateTime: true, status: true } },
           labOrder: { select: { id: true, orderNumber: true } },
+          imagingOrder: { select: { id: true, orderNumber: true } },
         },
       }),
       this.prisma.notificationMessage.count({ where }),
@@ -144,6 +147,14 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   async resendConfirmation(clinicId: string, appointmentId: string) {
     const appointment = await this.loadAppointment(appointmentId, clinicId);
     if (!appointment) throw new NotFoundException('Cita no encontrada');
+    if (
+      appointment.bookedOnline &&
+      appointment.status === AppointmentStatus.SCHEDULED
+    ) {
+      throw new BadRequestException(
+        'La solicitud aún está pendiente de confirmación por recepción',
+      );
+    }
     if (!this.canEmail(appointment)) {
       throw new BadRequestException(
         'El paciente no tiene email o no acepta notificaciones por correo',
@@ -171,6 +182,13 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     try {
       const appointment = await this.loadAppointment(appointmentId);
       if (!appointment || !this.canEmail(appointment)) return;
+      if (
+        appointment.bookedOnline &&
+        appointment.status === AppointmentStatus.SCHEDULED
+      ) {
+        await this.enqueueBookingRequest(appointment);
+        return;
+      }
       await this.enqueueConfirmation(appointment);
       await this.enqueueReminder(appointment);
     } catch (error) {
@@ -293,6 +311,65 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  async onImagingOrderCompleted(imagingOrderId: string) {
+    try {
+      const order = await this.prisma.imagingOrder.findFirst({
+        where: { id: imagingOrderId },
+        include: {
+          clinic: { select: { name: true } },
+          patient: { select: { firstName: true, lastName: true } },
+          doctor: { select: { email: true, firstName: true, lastName: true } },
+        },
+      });
+      if (
+        !order ||
+        order.source !== ImagingOrderSource.INTERNAL ||
+        !order.doctor?.email
+      ) {
+        return;
+      }
+
+      const webUrl = process.env.WEB_URL ?? 'http://localhost:3000';
+      const link = `${webUrl}/imaging-orders/${order.id}`;
+      const patientName =
+        `${order.patient?.firstName ?? ''} ${order.patient?.lastName ?? ''}`.trim();
+      const subject = `Informe de imagenología disponible · ${order.orderNumber}`;
+      const text = [
+        `Hola ${order.doctor.firstName ?? 'doctor'},`,
+        '',
+        `El informe de la orden de imagenología ${order.orderNumber} del paciente ${patientName} ya está validado y disponible en ${order.clinic.name}.`,
+        '',
+        `Puedes revisarlo en: ${link}`,
+        '',
+        'Por seguridad, este correo no incluye hallazgos clínicos. Ingresa al sistema para ver el detalle.',
+      ].join('\n');
+      const html = `
+        <p>Hola ${order.doctor.firstName ?? 'doctor'},</p>
+        <p>El informe de la orden <strong>${order.orderNumber}</strong> del paciente <strong>${patientName}</strong> ya está validado y disponible en ${order.clinic.name}.</p>
+        <p>Puedes revisarlo en: <a href="${link}">${link}</a></p>
+        <p>Por seguridad, este correo no incluye hallazgos clínicos. Ingresa al sistema para ver el detalle.</p>
+      `;
+
+      await this.enqueue({
+        clinicId: order.clinicId,
+        patientId: order.patientId,
+        imagingOrderId: order.id,
+        type: NotificationType.IMAGING_REPORT_READY,
+        recipient: order.doctor.email,
+        subject,
+        bodyHtml: html,
+        bodyText: text,
+        scheduledAt: new Date(),
+        dedupeKey: `imaging-order:${order.id}:report-ready`,
+      });
+    } catch (error) {
+      this.logger.error(
+        `No se pudo crear el aviso de informe de imagenología ${imagingOrderId}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
+  }
+
   private async cancelPendingForAppointment(appointmentId: string) {
     await this.prisma.notificationMessage.updateMany({
       where: {
@@ -308,6 +385,22 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     if (appointment.patient.deletedAt) return false;
     const preference = appointment.patient.notificationPreferences[0];
     return preference ? preference.email : true;
+  }
+
+  private async enqueueBookingRequest(appointment: AppointmentForNotification) {
+    const content = this.buildBookingRequest(appointment);
+    await this.enqueue({
+      clinicId: appointment.clinicId,
+      appointmentId: appointment.id,
+      patientId: appointment.patient.id,
+      type: NotificationType.BOOKING_REQUEST,
+      recipient: appointment.patient.email as string,
+      subject: content.subject,
+      bodyHtml: content.html,
+      bodyText: content.text,
+      scheduledAt: new Date(),
+      dedupeKey: `appointment:${appointment.id}:booking-request`,
+    });
   }
 
   private async enqueueConfirmation(appointment: AppointmentForNotification) {
@@ -360,6 +453,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     patientId?: string;
     appointmentId?: string;
     labOrderId?: string;
+    imagingOrderId?: string;
     type: NotificationType;
     recipient: string;
     subject: string;
@@ -375,6 +469,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
           patientId: input.patientId,
           appointmentId: input.appointmentId,
           labOrderId: input.labOrderId,
+          imagingOrderId: input.imagingOrderId,
           type: input.type,
           recipient: input.recipient,
           subject: input.subject,
@@ -593,6 +688,29 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  private buildBookingRequest(
+    appointment: AppointmentForNotification,
+  ): EmailContent {
+    const { date, time } = this.formatAppointment(appointment);
+    const details = this.detailsHtml(appointment, date, time);
+    const body = `
+      <p>Hola <strong>${this.escape(appointment.patient.firstName)}</strong>:</p>
+      <p>Recibimos tu <strong>solicitud de cita</strong> en
+      <strong>${this.escape(CLINIC_PUBLIC.name)}</strong>.</p>
+      ${details}
+      <p><strong>Tu cita aún no está confirmada.</strong> El personal de recepción
+      revisará la disponibilidad y se comunicará contigo para confirmarla. Si
+      necesitas adelantar la gestión, comunícate al
+      <strong>${this.escape(CLINIC_PUBLIC.phone)}</strong> o al WhatsApp
+      <strong>${this.escape(CLINIC_PUBLIC.whatsapp)}</strong>.</p>
+    `;
+    return {
+      subject: `Solicitud de cita recibida · ${date} ${time}`,
+      html: this.layout('Solicitud de cita recibida', body),
+      text: this.textBookingRequest(appointment, date, time),
+    };
+  }
+
   private buildConfirmation(
     appointment: AppointmentForNotification,
   ): EmailContent {
@@ -692,6 +810,27 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     </div>
   </body>
 </html>`;
+  }
+
+  private textBookingRequest(
+    appointment: AppointmentForNotification,
+    date: string,
+    time: string,
+  ) {
+    return `Hola ${appointment.patient.firstName}:
+
+Recibimos tu solicitud de cita en ${CLINIC_PUBLIC.name}.
+
+Fecha: ${date}
+Hora: ${time}
+Médico: ${appointment.doctor.firstName} ${appointment.doctor.lastName}
+Especialidad: ${appointment.specialty.name}
+Lugar: ${CLINIC_PUBLIC.address}
+Código: ${appointment.id.slice(0, 8).toUpperCase()}
+
+Tu cita aún no está confirmada. El personal de recepción revisará la disponibilidad y se comunicará contigo para confirmarla. Si necesitas adelantar la gestión, comunícate al ${CLINIC_PUBLIC.phone} o al WhatsApp ${CLINIC_PUBLIC.whatsapp}.
+
+${CLINIC_PUBLIC.website}`;
   }
 
   private textConfirmation(

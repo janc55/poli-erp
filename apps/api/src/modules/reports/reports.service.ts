@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   AppointmentStatus,
   BillingStatus,
+  ImagingOrderStatus,
   LabOrderStatus,
   QueueStatus,
 } from '@poli-erp/database';
@@ -34,6 +35,7 @@ export class ReportsService {
       activeDoctors,
       statusRows,
       pendingLabOrders,
+      pendingImagingOrders,
       newPatientsToday,
     ] = await Promise.all([
       this.prisma.appointment.count({
@@ -81,6 +83,15 @@ export class ReportsService {
           ...(doctorId && { doctorId }),
           status: {
             in: [LabOrderStatus.REQUESTED, LabOrderStatus.IN_PROGRESS],
+          },
+        },
+      }),
+      this.prisma.imagingOrder.count({
+        where: {
+          clinicId,
+          ...(doctorId && { doctorId }),
+          status: {
+            in: [ImagingOrderStatus.REQUESTED, ImagingOrderStatus.IN_PROGRESS],
           },
         },
       }),
@@ -160,6 +171,7 @@ export class ReportsService {
         activeDoctors,
         newPatientsToday,
         pendingLabOrders,
+        pendingImagingOrders,
         appointmentsByStatus,
       },
     };
@@ -475,6 +487,166 @@ export class ReportsService {
             }
           : null,
         byExam: Array.from(byExam.values()).sort((a, b) => b.count - a.count),
+      },
+    };
+  }
+
+  async imaging(
+    clinicId: string,
+    start: Date,
+    end: Date,
+    user?: AuthUser,
+  ) {
+    const doctorId = user?.role === 'DOCTOR' ? user.id : undefined;
+    const canSeeFinancial = ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTING'].includes(
+      user?.role ?? '',
+    );
+    const orders = await this.prisma.imagingOrder.findMany({
+      where: {
+        clinicId,
+        ...(doctorId && { doctorId }),
+        createdAt: { gte: start, lt: end },
+      },
+      select: {
+        id: true,
+        status: true,
+        source: true,
+        priority: true,
+        createdAt: true,
+        validatedAt: true,
+        items: {
+          select: {
+            studyTypeId: true,
+            studyCode: true,
+            studyName: true,
+            modality: true,
+            status: true,
+            unitPrice: true,
+            performedAt: true,
+          },
+        },
+        serviceOrder: {
+          select: { status: true, subtotal: true, paidAmount: true },
+        },
+      },
+    });
+
+    const byStatus = {
+      requested: 0,
+      inProgress: 0,
+      completed: 0,
+      cancelled: 0,
+    };
+    const bySource: Record<string, number> = {
+      INTERNAL: 0,
+      EXTERNAL: 0,
+      DIRECT: 0,
+    };
+    const byPriority: Record<string, number> = { ROUTINE: 0, URGENT: 0 };
+    const byModality = new Map<string, number>();
+    const byStudy = new Map<
+      string,
+      {
+        studyTypeId: string;
+        code: string;
+        name: string;
+        modality: string;
+        count: number;
+        validated: number;
+      }
+    >();
+    const pendingAging = { lt2h: 0, from2to6h: 0, over6h: 0 };
+    const now = Date.now();
+    let totalStudies = 0;
+    let validatedStudies = 0;
+    let turnaroundSum = 0;
+    let turnaroundCount = 0;
+    let billedAmount = 0;
+    let collectedRevenue = 0;
+
+    for (const order of orders) {
+      if (order.status === ImagingOrderStatus.REQUESTED) byStatus.requested++;
+      if (order.status === ImagingOrderStatus.IN_PROGRESS) byStatus.inProgress++;
+      if (order.status === ImagingOrderStatus.COMPLETED) byStatus.completed++;
+      if (order.status === ImagingOrderStatus.CANCELLED) byStatus.cancelled++;
+
+      bySource[order.source] = (bySource[order.source] ?? 0) + 1;
+      byPriority[order.priority] = (byPriority[order.priority] ?? 0) + 1;
+
+      if (
+        order.status === ImagingOrderStatus.REQUESTED ||
+        order.status === ImagingOrderStatus.IN_PROGRESS
+      ) {
+        const hours = (now - order.createdAt.getTime()) / 3_600_000;
+        if (hours < 2) pendingAging.lt2h++;
+        else if (hours <= 6) pendingAging.from2to6h++;
+        else pendingAging.over6h++;
+      }
+
+      if (order.status === ImagingOrderStatus.COMPLETED) {
+        const performedTimes = order.items
+          .map((item) => item.performedAt?.getTime())
+          .filter((value): value is number => typeof value === 'number');
+        const startTime =
+          performedTimes.length > 0
+            ? Math.min(...performedTimes)
+            : order.createdAt.getTime();
+        if (order.validatedAt) {
+          turnaroundSum += (order.validatedAt.getTime() - startTime) / 3_600_000;
+          turnaroundCount++;
+        }
+      }
+
+      if (order.serviceOrder && order.serviceOrder.status !== 'CANCELLED') {
+        billedAmount += Number(order.serviceOrder.subtotal ?? 0);
+        collectedRevenue += Number(order.serviceOrder.paidAmount ?? 0);
+      }
+
+      for (const item of order.items) {
+        totalStudies++;
+        if (item.status === 'VALIDATED') validatedStudies++;
+        byModality.set(
+          item.modality,
+          (byModality.get(item.modality) ?? 0) + 1,
+        );
+        const current = byStudy.get(item.studyTypeId) ?? {
+          studyTypeId: item.studyTypeId,
+          code: item.studyCode,
+          name: item.studyName,
+          modality: item.modality,
+          count: 0,
+          validated: 0,
+        };
+        current.count++;
+        if (item.status === 'VALIDATED') current.validated++;
+        byStudy.set(item.studyTypeId, current);
+      }
+    }
+
+    return {
+      success: true,
+      data: {
+        totalOrders: orders.length,
+        totalStudies,
+        validatedStudies,
+        byStatus,
+        bySource,
+        byPriority,
+        byModality: Array.from(byModality.entries())
+          .map(([modality, count]) => ({ modality, count }))
+          .sort((a, b) => b.count - a.count),
+        pendingAging,
+        avgTurnaroundHours:
+          turnaroundCount > 0
+            ? Number((turnaroundSum / turnaroundCount).toFixed(2))
+            : null,
+        financial: canSeeFinancial
+          ? {
+              billedAmount,
+              collectedRevenue,
+            }
+          : null,
+        byStudy: Array.from(byStudy.values()).sort((a, b) => b.count - a.count),
       },
     };
   }

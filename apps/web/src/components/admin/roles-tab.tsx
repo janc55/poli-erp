@@ -28,6 +28,7 @@ const ROLE_LABELS: Record<string, string> = {
   ACCOUNTING: 'Contable',
   PHARMACY: 'Farmacia',
   LAB: 'Laboratorio',
+  IMAGING: 'Imagenología',
   PATIENT: 'Paciente',
 };
 
@@ -52,6 +53,8 @@ const MODULE_LABELS: Record<string, string> = {
   audit: 'Auditoría',
   accounting: 'Contabilidad',
   cie10: 'CIE-10',
+  laboratory: 'Laboratorio',
+  imaging: 'Imagenología',
 };
 
 const ACTION_LABELS: Record<string, string> = {

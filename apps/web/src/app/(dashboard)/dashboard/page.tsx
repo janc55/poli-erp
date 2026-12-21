@@ -12,6 +12,7 @@ import {
   Clock,
   FileText,
   FlaskConical,
+  ScanLine,
   MonitorPlay,
   Package,
   Receipt,
@@ -38,6 +39,7 @@ interface DashboardStats {
   activeDoctors: number;
   newPatientsToday: number | null;
   pendingLabOrders: number;
+  pendingImagingOrders: number;
   appointmentsByStatus: {
     scheduled: number;
     confirmed: number;
@@ -75,6 +77,7 @@ const ROLE_LABELS: Record<string, string> = {
   ACCOUNTING: 'Contabilidad',
   PHARMACY: 'Farmacia',
   LAB: 'Laboratorio',
+  IMAGING: 'Imagenología',
   PATIENT: 'Paciente',
 };
 
@@ -115,10 +118,12 @@ const CARD_KEYS_BY_ROLE: Record<string, string[]> = {
     'patientsToday',
     'waitingQueue',
     'pendingLabOrders',
+    'pendingImagingOrders',
   ],
   NURSE: ['appointmentsToday', 'patientsToday', 'waitingQueue', 'newPatientsToday'],
   ACCOUNTING: ['pendingBilling', 'todayRevenue', 'appointmentsToday', 'patientsToday'],
   LAB: ['pendingLabOrders'],
+  IMAGING: ['pendingImagingOrders'],
   PHARMACY: [],
 };
 
@@ -161,6 +166,11 @@ const CARD_DEFS: Record<
     label: 'Laboratorio pendiente',
     icon: FlaskConical,
     tone: 'bg-purple-50 text-purple-600',
+  },
+  pendingImagingOrders: {
+    label: 'Imagenología pendiente',
+    icon: ScanLine,
+    tone: 'bg-cyan-50 text-cyan-600',
   },
   activeDoctors: {
     label: 'Equipo activo',
@@ -251,6 +261,12 @@ const ACTION_DEFS: Record<
     description: 'Órdenes, muestras y resultados',
     icon: FlaskConical,
   },
+  imaging: {
+    href: '/imaging-orders',
+    label: 'Imagenología',
+    description: 'Órdenes, estudios e informes',
+    icon: ScanLine,
+  },
 };
 
 const ACTION_KEYS_BY_ROLE: Record<string, string[]> = {
@@ -278,10 +294,11 @@ const ACTION_KEYS_BY_ROLE: Record<string, string[]> = {
     'serviceOrders',
     'cash',
   ],
-  DOCTOR: ['appointments', 'medicalRecords', 'laboratory', 'reports'],
+  DOCTOR: ['appointments', 'medicalRecords', 'laboratory', 'imaging', 'reports'],
   NURSE: ['newPatient', 'appointments', 'queue', 'medicalRecords', 'inventory'],
-  ACCOUNTING: ['laboratory', 'serviceOrders', 'receipts', 'reports', 'accounting'],
+  ACCOUNTING: ['laboratory', 'imaging', 'serviceOrders', 'receipts', 'reports', 'accounting'],
   LAB: ['laboratory', 'medicalRecords', 'reports', 'patients'],
+  IMAGING: ['imaging', 'medicalRecords', 'reports', 'patients'],
   PHARMACY: ['inventory', 'patients'],
 };
 
@@ -389,6 +406,7 @@ export default function DashboardPage() {
       pendingBilling: stats?.pendingBilling ?? null,
       todayRevenue: stats?.todayRevenue ?? null,
       pendingLabOrders: stats?.pendingLabOrders ?? null,
+      pendingImagingOrders: stats?.pendingImagingOrders ?? null,
       activeDoctors: stats?.activeDoctors ?? null,
     };
 

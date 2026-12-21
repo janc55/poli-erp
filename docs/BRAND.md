@@ -41,6 +41,10 @@ Los archivos WebP se usan en la web. Para PDFKit se mantiene una versión PNG po
 - PDFs: `logo.png` en cabecera A4 y ticket 80 mm.
 - Metadatos: `/brand/icon.webp`.
 
+## Sitio público
+
+El sitio público (`apps/site`) usa una lectura diurna de la marca: superficies blancas y `#F5F5F5`, rojo de marca como acento/energía y fotografía real como material principal. En ese sitio el gris `#58595B` es el tono más oscuro permitido y se usa como texto, acento o superficie secundaria; no se emplea `#151518` como campo dominante. Ver `apps/site/DESIGN.md` e `apps/site/IMAGES.md`.
+
 ## Modo oscuro
 
 - Tokens en `apps/web/tailwind.config.ts` y `apps/web/src/styles/globals.css`.

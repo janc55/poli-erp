@@ -39,6 +39,7 @@ interface Appointment {
   endTime?: string;
   duration?: number;
   status?: string;
+  bookedOnline?: boolean;
   reason?: string;
   notes?: string;
   type?: string;
@@ -67,6 +68,8 @@ const NOTIFICATION_TYPE_LABELS: Record<string, string> = {
   RESCHEDULED: 'Reprogramación',
   CANCELLED: 'Cancelación',
   MANUAL: 'Manual',
+  LAB_RESULT_READY: 'Resultados de laboratorio',
+  BOOKING_REQUEST: 'Solicitud de cita',
 };
 
 const NOTIFICATION_STATUS_LABELS: Record<string, string> = {
@@ -271,6 +274,12 @@ export default function AppointmentDetailPage({ params }: { params: Promise<{ id
 
       {error && <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
 
+      {status === 'SCHEDULED' && appt.bookedOnline ? (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <strong>Solicitud web pendiente de confirmación.</strong> Revisa la disponibilidad y pulsa “Confirmar cita” para validar el horario. Se enviarán la confirmación y el recordatorio al paciente.
+        </div>
+      ) : null}
+
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Main info */}
         <div className="lg:col-span-2 space-y-6">
@@ -437,12 +446,15 @@ export default function AppointmentDetailPage({ params }: { params: Promise<{ id
             <button
               type="button"
               onClick={resendConfirmation}
-              disabled={resending || !appt.patient?.email}
+              disabled={resending || !appt.patient?.email || (status === 'SCHEDULED' && Boolean(appt.bookedOnline))}
               className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
             >
               <RefreshCw className={cn('h-4 w-4', resending && 'animate-spin')} />
               Reenviar confirmación
             </button>
+            {status === 'SCHEDULED' && appt.bookedOnline ? (
+              <p className="mt-2 text-xs text-amber-700">La confirmación se enviará cuando recepción confirme la cita.</p>
+            ) : null}
           </div>
 
           <div className="rounded-xl border border-slate-200 bg-white p-6">

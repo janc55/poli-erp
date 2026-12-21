@@ -26,6 +26,7 @@ interface ResolvedItem {
   serviceCatalogItemId: string | null;
   productId: string | null;
   labExamTypeId: string | null;
+  imagingStudyTypeId: string | null;
   description: string;
   quantity: number;
   unitPrice: Prisma.Decimal;
@@ -37,6 +38,7 @@ interface OrderLinks {
   appointmentId?: string | null;
   medicalRecordId?: string | null;
   labOrderId?: string | null;
+  imagingOrderId?: string | null;
   prescriptionId?: string | null;
 }
 
@@ -123,6 +125,7 @@ export class ServiceOrdersService {
         },
         medicalRecord: { select: { id: true, visitDate: true } },
         labOrder: { select: { id: true, status: true } },
+        imagingOrder: { select: { id: true, orderNumber: true, status: true } },
         prescription: { select: { id: true, status: true } },
         createdBy: {
           select: { id: true, firstName: true, lastName: true },
@@ -132,6 +135,7 @@ export class ServiceOrdersService {
             serviceCatalogItem: true,
             product: true,
             labExamType: true,
+            imagingStudyType: true,
           },
         },
         receipts: { orderBy: { issuedAt: 'desc' } },
@@ -148,6 +152,7 @@ export class ServiceOrdersService {
       appointmentId: dto.appointmentId,
       medicalRecordId: dto.medicalRecordId,
       labOrderId: dto.labOrderId,
+      imagingOrderId: dto.imagingOrderId,
       prescriptionId: dto.prescriptionId,
     });
     if (existing) {
@@ -160,6 +165,7 @@ export class ServiceOrdersService {
       appointmentId: dto.appointmentId,
       medicalRecordId: dto.medicalRecordId,
       labOrderId: dto.labOrderId,
+      imagingOrderId: dto.imagingOrderId,
       prescriptionId: dto.prescriptionId,
     });
 
@@ -187,6 +193,7 @@ export class ServiceOrdersService {
         appointmentId: dto.appointmentId,
         medicalRecordId: dto.medicalRecordId,
         labOrderId: dto.labOrderId,
+        imagingOrderId: dto.imagingOrderId,
         prescriptionId: dto.prescriptionId,
       },
     });
@@ -243,6 +250,7 @@ export class ServiceOrdersService {
           serviceCatalogItemId: catalogItem.id,
           productId: null,
           labExamTypeId: null,
+          imagingStudyTypeId: null,
           description: catalogItem.name,
           quantity: 1,
           unitPrice: money(decimal(catalogItem.price)),
@@ -310,6 +318,7 @@ export class ServiceOrdersService {
         serviceCatalogItemId: item.examType.serviceCatalogItemId ?? null,
         productId: null,
         labExamTypeId: item.examTypeId,
+        imagingStudyTypeId: null,
         description: item.examName || item.examType.name,
         quantity: 1,
         unitPrice,
@@ -341,6 +350,75 @@ export class ServiceOrdersService {
       links: {
         labOrderId,
         medicalRecordId: labOrder.medicalRecord?.id,
+      },
+    });
+
+    return { success: true, data: created };
+  }
+
+  async createFromImagingOrder(
+    clinicId: string,
+    userId: string,
+    imagingOrderId: string,
+    dto: OriginServiceOrderDto = {},
+  ) {
+    const imagingOrder = await this.prisma.imagingOrder.findFirst({
+      where: { id: imagingOrderId, clinicId },
+      include: {
+        patient: true,
+        items: { include: { studyType: true } },
+        medicalRecord: { select: { id: true } },
+      },
+    });
+    if (!imagingOrder) {
+      throw new NotFoundException('Orden de imagenología no encontrada');
+    }
+
+    const existing = await this.findExistingByLinks(clinicId, { imagingOrderId });
+    if (existing) return { success: true, data: existing };
+
+    if (imagingOrder.items.length === 0) {
+      throw new BadRequestException('La orden de imagenología no tiene estudios');
+    }
+
+    const items: ResolvedItem[] = imagingOrder.items.map((item) => {
+      const unitPrice = money(decimal(item.unitPrice));
+      return {
+        serviceCatalogItemId: item.studyType.serviceCatalogItemId ?? null,
+        productId: null,
+        labExamTypeId: null,
+        imagingStudyTypeId: item.studyTypeId,
+        description: item.studyName || item.studyType.name,
+        quantity: 1,
+        unitPrice,
+        discount: decimal(0),
+        total: unitPrice,
+      };
+    });
+
+    const subtotal = this.subtotalOf(items);
+    const insuranceCovered =
+      dto.insuranceCovered ??
+      Number(
+        await this.resolveInsuranceCoverage(
+          clinicId,
+          imagingOrder.patientId,
+          subtotal,
+        ),
+      );
+
+    const created = await this.createOrder({
+      clinicId,
+      userId,
+      patientId: imagingOrder.patientId,
+      source: ServiceOrderSource.IMAGING_ORDER,
+      items,
+      discount: dto.discount ?? 0,
+      insuranceCovered,
+      notes: dto.notes ?? imagingOrder.notes ?? undefined,
+      links: {
+        imagingOrderId,
+        medicalRecordId: imagingOrder.medicalRecord?.id,
       },
     });
 
@@ -381,6 +459,7 @@ export class ServiceOrdersService {
         serviceCatalogItemId: null,
         productId: item.productId ?? null,
         labExamTypeId: null,
+        imagingStudyTypeId: null,
         description: item.medicationName,
         quantity,
         unitPrice,
@@ -512,12 +591,14 @@ export class ServiceOrdersService {
           appointmentId: input.links.appointmentId ?? null,
           medicalRecordId: input.links.medicalRecordId ?? null,
           labOrderId: input.links.labOrderId ?? null,
+          imagingOrderId: input.links.imagingOrderId ?? null,
           prescriptionId: input.links.prescriptionId ?? null,
           items: {
             create: input.items.map((item) => ({
               serviceCatalogItemId: item.serviceCatalogItemId,
               productId: item.productId,
               labExamTypeId: item.labExamTypeId,
+              imagingStudyTypeId: item.imagingStudyTypeId,
               description: item.description,
               quantity: item.quantity,
               unitPrice: item.unitPrice,
@@ -561,6 +642,7 @@ export class ServiceOrdersService {
       let serviceCatalogItemId: string | null = null;
       let productId: string | null = null;
       let labExamTypeId: string | null = null;
+      let imagingStudyTypeId: string | null = null;
 
       if (item.serviceCatalogItemId) {
         const catalogItem = await this.prisma.serviceCatalogItem.findFirst({
@@ -588,6 +670,14 @@ export class ServiceOrdersService {
         labExamTypeId = examType.id;
         description ??= examType.name;
         unitPrice ??= money(decimal(examType.price));
+      } else if (item.imagingStudyTypeId) {
+        const studyType = await this.prisma.imagingStudyType.findFirst({
+          where: { id: item.imagingStudyTypeId, clinicId, isActive: true },
+        });
+        if (!studyType) throw new NotFoundException('Estudio de imagenología no encontrado');
+        imagingStudyTypeId = studyType.id;
+        description ??= studyType.name;
+        unitPrice ??= money(decimal(studyType.price));
       }
 
       if (!description) {
@@ -613,6 +703,7 @@ export class ServiceOrdersService {
         serviceCatalogItemId,
         productId,
         labExamTypeId,
+        imagingStudyTypeId,
         description,
         quantity: item.quantity,
         unitPrice,
@@ -682,6 +773,12 @@ export class ServiceOrdersService {
       });
       if (existing) return existing;
     }
+    if (links.imagingOrderId) {
+      const existing = await this.prisma.serviceOrder.findFirst({
+        where: { clinicId, imagingOrderId: links.imagingOrderId },
+      });
+      if (existing) return existing;
+    }
     if (links.prescriptionId) {
       const existing = await this.prisma.serviceOrder.findFirst({
         where: { clinicId, prescriptionId: links.prescriptionId },
@@ -728,6 +825,20 @@ export class ServiceOrdersService {
       });
       if (!labOrder) {
         throw new NotFoundException('Orden de laboratorio no encontrada');
+      }
+    }
+
+    if (links.imagingOrderId) {
+      const imagingOrder = await this.prisma.imagingOrder.findFirst({
+        where: {
+          id: links.imagingOrderId,
+          clinicId,
+          patientId,
+        },
+        select: { id: true },
+      });
+      if (!imagingOrder) {
+        throw new NotFoundException('Orden de imagenología no encontrada');
       }
     }
 
