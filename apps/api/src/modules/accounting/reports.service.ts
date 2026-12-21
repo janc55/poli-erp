@@ -6,6 +6,7 @@ import {
 import {
   AccountType,
   JournalEntryStatus,
+  JournalSourceType,
   NormalBalance,
   Prisma,
   ReceivablePayableStatus,
@@ -186,6 +187,62 @@ export class AccountingReportsService {
 
   // ───────────────────────── Balance de Sumas y Saldos ─────────────────────
 
+  /** Libro Diario: asientos contabilizados del período, una fila por línea. */
+  async journalBook(clinicId: string, query: ReportRangeDto) {
+    const { start, end } = this.resolveRange(query);
+    const entries = await this.prisma.journalEntry.findMany({
+      where: {
+        clinicId,
+        status: JournalEntryStatus.POSTED,
+        entryDate: { gte: start, lte: end },
+      },
+      include: {
+        lines: {
+          include: {
+            account: { select: { code: true, name: true } },
+          },
+          orderBy: { lineNumber: 'asc' },
+        },
+      },
+      orderBy: [{ entryDate: 'asc' }, { entryNumber: 'asc' }],
+    });
+
+    let totalDebit = decimal(0);
+    let totalCredit = decimal(0);
+    const rows = entries.flatMap((entry) =>
+      entry.lines.map((line) => {
+        const debit = money(decimal(line.debit));
+        const credit = money(decimal(line.credit));
+        totalDebit = totalDebit.plus(debit);
+        totalCredit = totalCredit.plus(credit);
+        return {
+          entryId: entry.id,
+          entryNumber: entry.entryNumber,
+          entryDate: entry.entryDate,
+          category: entry.category,
+          description: line.description ?? entry.description,
+          reference: entry.reference,
+          accountCode: line.account.code,
+          accountName: line.account.name,
+          debit,
+          credit,
+        };
+      }),
+    );
+
+    return {
+      success: true,
+      data: {
+        start,
+        end,
+        entries: entries.length,
+        rows,
+        totalDebit: money(totalDebit),
+        totalCredit: money(totalCredit),
+      },
+    };
+  }
+
   async trialBalance(clinicId: string, query: TrialBalanceQueryDto) {
     const { start, end } = this.resolveRange(query);
     const sums = await this.lineSums(clinicId, { ...query, start, end });
@@ -256,7 +313,12 @@ export class AccountingReportsService {
 
   async incomeStatement(clinicId: string, query: IncomeStatementQueryDto) {
     const { start, end } = this.resolveRange(query);
-    const sums = await this.lineSums(clinicId, { ...query, start, end });
+    const sums = await this.lineSums(clinicId, {
+      ...query,
+      start,
+      end,
+      excludeClosing: true,
+    });
     const accounts = await this.accountsByIds(
       clinicId,
       sums.map((row) => row.accountId),
@@ -650,6 +712,7 @@ export class AccountingReportsService {
       start?: Date;
       end?: Date;
       costCenterId?: string;
+      excludeClosing?: boolean;
     },
   ) {
     const grouped = await this.prisma.journalEntryLine.groupBy({
@@ -661,6 +724,9 @@ export class AccountingReportsService {
         journalEntry: {
           clinicId,
           status: JournalEntryStatus.POSTED,
+          ...(filters.excludeClosing && {
+            sourceType: { not: JournalSourceType.PERIOD_CLOSING },
+          }),
           ...((filters.start || filters.end) && {
             entryDate: {
               ...(filters.start && { gte: filters.start }),

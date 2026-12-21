@@ -16,6 +16,7 @@ export interface AuditInput {
     | 'DISPENSE'
     | 'OPEN'
     | 'CLOSE'
+    | 'EXPORT'
     | 'QUEUE_CALL'
     | 'CHECK_IN'
     | 'OTHER';

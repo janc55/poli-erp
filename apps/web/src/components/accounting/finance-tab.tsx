@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   Banknote,
   Building2,
+  FileSpreadsheet,
   Landmark,
   Loader2,
   Plus,
@@ -26,6 +27,7 @@ import {
 import {
   ACCOUNTING_STATUS_LABELS,
   accountingStatusTone,
+  downloadAccountingReport,
   money,
   todayISO,
 } from './shared';
@@ -125,6 +127,20 @@ export function FinanceTab() {
             <option value="OVERDUE">Vencidos</option>
             <option value="PAID">Pagados</option>
           </Select>
+          {view !== 'banks' ? (
+            <Button
+              variant="secondary"
+              onClick={() =>
+                void downloadAccountingReport(
+                  view === 'receivables' ? 'receivables' : 'payables',
+                  'xlsx',
+                  {},
+                )
+              }
+            >
+              <FileSpreadsheet className="h-4 w-4" /> Exportar Excel
+            </Button>
+          ) : null}
           <Button variant="secondary" onClick={() => void load()}>
             <RefreshCw className="h-4 w-4" /> Actualizar
           </Button>

@@ -80,7 +80,7 @@ export class AccountingPostingService {
     tx: Prisma.TransactionClient,
     clinicId: string,
     actorId: string,
-    eventCode: AccountingEventCode,
+    eventCode: AccountingEventCode | null,
     payload: PostingPayload,
   ) {
     const existing = await tx.journalEntry.findFirst({
@@ -98,6 +98,11 @@ export class AccountingPostingService {
 
     let rawLines: PostingLine[] = payload.lines ?? [];
     if (rawLines.length === 0) {
+      if (!eventCode) {
+        throw new BadRequestException(
+          'Se requiere un evento contable cuando el asiento no define líneas',
+        );
+      }
       const mapping = await tx.accountingMapping.findUnique({
         where: { clinicId_eventCode: { clinicId, eventCode } },
       });
@@ -171,7 +176,9 @@ export class AccountingPostingService {
     }
 
     const normalized = await normalizeJournalLines(tx, clinicId, resolved);
-    const category = payload.category ?? categoryForEvent(eventCode);
+    const category =
+      payload.category ??
+      (eventCode ? categoryForEvent(eventCode) : VoucherCategory.TRANSFER);
     const entryNumber = await nextEntryNumber(
       tx,
       this.sequences,

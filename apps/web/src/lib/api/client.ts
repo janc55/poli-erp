@@ -578,6 +578,17 @@ export const api = {
         body: JSON.stringify(data),
       }),
     suppliers: () => rawRequest<ApiResponse<unknown[]>>('/inventory/suppliers'),
+    createSupplier: (data: unknown) =>
+      rawRequest('/inventory/suppliers', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    exportProducts: () =>
+      downloadFile('/inventory/products/export', 'inventario.xlsx'),
+    importProducts: (formData: FormData) =>
+      uploadFile<ApiResponse<unknown>>('/inventory/products/import', formData),
+    importSuppliers: (formData: FormData) =>
+      uploadFile<ApiResponse<unknown>>('/inventory/suppliers/import', formData),
   },
 
   // Insurance
@@ -902,6 +913,20 @@ export const api = {
       }),
     reopenPeriod: (id: string, reason: string) =>
       rawRequest<ApiResponse<unknown>>(`/accounting/periods/${id}/reopen`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      }),
+    closingPreview: (fiscalYearId: string) =>
+      rawRequest<ApiResponse<unknown>>(
+        `/accounting/fiscal-years/${fiscalYearId}/closing-preview`,
+      ),
+    closeFiscalYear: (id: string, reason: string) =>
+      rawRequest<ApiResponse<unknown>>(`/accounting/fiscal-years/${id}/close`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      }),
+    reopenFiscalYear: (id: string, reason: string) =>
+      rawRequest<ApiResponse<unknown>>(`/accounting/fiscal-years/${id}/reopen`, {
         method: 'POST',
         body: JSON.stringify({ reason }),
       }),

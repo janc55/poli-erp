@@ -251,3 +251,57 @@ export interface BankAccount {
     difference: Amount;
   }>;
 }
+
+export interface BankAccount {
+  id: string;
+  bankName: string;
+  accountNumber: string;
+  currency: string;
+  currentBalance: Amount;
+  isActive: boolean;
+  account?: { id: string; code: string; name: string };
+  reconciliations?: Array<{
+    id: string;
+    periodEnd: string;
+    statementBalance: Amount;
+    bookBalance: Amount;
+    difference: Amount;
+  }>;
+}
+
+export interface ClosingPreview {
+  fiscalYear: {
+    id: string;
+    year: number;
+    name: string;
+    startDate: string;
+    endDate: string;
+    isClosed: boolean;
+  };
+  periods: { total: number; open: number; closed: number; locked: number };
+  result: {
+    revenue: Amount;
+    cost: Amount;
+    expense: Amount;
+    netIncome: Amount;
+  };
+  accounts: Array<{
+    id: string;
+    code: string;
+    name: string;
+    type: string;
+    balance: Amount;
+  }>;
+  draftEntries: number;
+  closingEntry: {
+    id: string;
+    entryNumber: string;
+    entryDate: string;
+    description: string;
+    status: string;
+    totalDebit: Amount;
+    totalCredit: Amount;
+  } | null;
+  canClose: boolean;
+  blockers: string[];
+}

@@ -71,8 +71,10 @@ node scripts/smoke-prod.mjs
 - [ ] Monitoreo uptime configurado sobre `/api/health` y `/login`.
 - [ ] Alertas de caída/errores/backup enviadas a correo/Slack/Telegram.
 - [ ] Logs de API y Web accesibles en Dokploy.
-- [ ] Backup manual ejecutado con `scripts/backup-postgres.sh`.
-- [ ] Restauración documentada y probada con `scripts/restore-postgres.sh`.
+- [ ] Respaldo completo (`scripts/backup-all.sh`: base + uploads) ejecutado y subido a S3/R2/B2 (ver `docs/BACKUPS.md`).
+- [ ] Cifrado de backups configurado y clave guardada fuera del bucket.
+- [ ] Restauración de prueba ejecutada con `scripts/restore-postgres.sh` y `scripts/restore-uploads.sh` en base/carpeta temporal.
+- [ ] Cierre de gestión contable revisado (ver `docs/ACCOUNTING_CLOSE.md`) y exportación de respaldo PDF/Excel guardada.
 - [ ] Runbook de incidentes revisado (`docs/OPERATIONS.md`).
 - [ ] Credenciales demo eliminadas y contraseña de SUPER_ADMIN rotada.
 

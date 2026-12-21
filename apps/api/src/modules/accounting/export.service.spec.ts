@@ -38,6 +38,8 @@ const mockPdf = {
   accountingReportPdf: jest.fn().mockResolvedValue(Buffer.from('pdf')),
 };
 
+const mockPrisma = {};
+
 describe('AccountingExportService', () => {
   let service: AccountingExportService;
 
@@ -45,6 +47,7 @@ describe('AccountingExportService', () => {
     service = new AccountingExportService(
       mockReports as unknown as AccountingReportsService,
       mockPdf as unknown as PdfService,
+      mockPrisma as never,
     );
     jest.clearAllMocks();
   });

@@ -7,8 +7,13 @@ import {
   Post,
   Put,
   Query,
+  Res,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { InventoryService } from './inventory.service';
 import {
   CreateBatchDto,
@@ -18,6 +23,7 @@ import {
   UpdateProductDto,
 } from './dto/inventory.dto';
 import { PaginationQueryDto } from '../../shared/dto/pagination.dto';
+import { sendExcelFile } from '../../shared/excel/excel-import';
 import { CurrentUser, AuthUser } from '../../shared/decorators/current-user.decorator';
 import { RequirePermissions } from '../../shared/decorators/auth.decorators';
 
@@ -44,6 +50,40 @@ export class InventoryController {
   @RequirePermissions('inventory:read')
   expiring(@CurrentUser() user: AuthUser, @Query('days') days?: string) {
     return this.service.expiringSoon(user.clinicId, days ? parseInt(days, 10) : 30);
+  }
+
+  @Get('products/export')
+  @RequirePermissions('inventory:read')
+  async exportInventory(
+    @CurrentUser() user: AuthUser,
+    @Res() res: Response,
+  ): Promise<void> {
+    const result = await this.service.exportInventory(user.clinicId, user.id);
+    sendExcelFile(res, result.buffer, result.filename);
+  }
+
+  @Get('products/import-template')
+  @RequirePermissions('inventory:write')
+  async importTemplate(
+    @CurrentUser() user: AuthUser,
+    @Res() res: Response,
+  ): Promise<void> {
+    void user;
+    const buffer = await this.service.inventoryProductImportTemplate();
+    sendExcelFile(res, buffer, 'plantilla-productos-inventario.xlsx');
+  }
+
+  @Post('products/import')
+  @RequirePermissions('inventory:write')
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }),
+  )
+  importProducts(
+    @CurrentUser() user: AuthUser,
+    @UploadedFile() file: Express.Multer.File | undefined,
+  ) {
+    return this.service.importProducts(user.clinicId, user.id, file);
   }
 
   @Get('products/:id')
@@ -99,6 +139,30 @@ export class InventoryController {
   @RequirePermissions('inventory:read')
   listSuppliers() {
     return this.service.listSuppliers();
+  }
+
+  @Get('suppliers/import-template')
+  @RequirePermissions('inventory:write')
+  async supplierImportTemplate(
+    @CurrentUser() user: AuthUser,
+    @Res() res: Response,
+  ): Promise<void> {
+    void user;
+    const buffer = await this.service.inventorySupplierImportTemplate();
+    sendExcelFile(res, buffer, 'plantilla-proveedores.xlsx');
+  }
+
+  @Post('suppliers/import')
+  @RequirePermissions('inventory:write')
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }),
+  )
+  importSuppliers(
+    @CurrentUser() user: AuthUser,
+    @UploadedFile() file: Express.Multer.File | undefined,
+  ) {
+    return this.service.importSuppliers(user.id, file);
   }
 
   @Post('suppliers')

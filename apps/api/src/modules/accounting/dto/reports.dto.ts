@@ -11,6 +11,10 @@ export const REPORT_TYPES = [
   'trial-balance',
   'income-statement',
   'balance-sheet',
+  'journal-book',
+  'closing-summary',
+  'receivables',
+  'payables',
 ] as const;
 
 export type ReportType = (typeof REPORT_TYPES)[number];

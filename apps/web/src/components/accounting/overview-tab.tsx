@@ -9,9 +9,13 @@ import {
   Building2,
   CalendarCheck,
   CheckCircle2,
+  FileDown,
+  FileSpreadsheet,
   Landmark,
   Loader2,
+  Lock,
   RefreshCw,
+  Unlock,
   Wallet,
 } from 'lucide-react';
 import { api } from '@/lib/api/client';
@@ -26,11 +30,18 @@ import { Input } from '@/components/ui/input';
 import {
   ACCOUNTING_STATUS_LABELS,
   accountingStatusTone,
+  downloadAccountingReport,
   money,
 } from './shared';
-import type { AccountingSummary, FiscalPeriod, FiscalYear } from './types';
+import type {
+  AccountingSummary,
+  ClosingPreview,
+  FiscalPeriod,
+  FiscalYear,
+} from './types';
 
 const CLOSE_ROLES = ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTING'];
+const REOPEN_ROLES = ['SUPER_ADMIN', 'ACCOUNTING'];
 
 export function OverviewTab() {
   const { user } = useAuth();
@@ -46,8 +57,16 @@ export function OverviewTab() {
   } | null>(null);
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
+  const [closingPreview, setClosingPreview] = useState<ClosingPreview | null>(
+    null,
+  );
+  const [closingModal, setClosingModal] = useState<'close' | 'reopen' | null>(
+    null,
+  );
+  const [closingReason, setClosingReason] = useState('');
 
   const canClose = user ? CLOSE_ROLES.includes(user.role) : false;
+  const canReopen = user ? REOPEN_ROLES.includes(user.role) : false;
 
   const range = useMemo(
     () => ({
@@ -66,7 +85,19 @@ export function OverviewTab() {
         api.accounting.fiscalYears(),
       ]);
       setSummary((summaryResponse.data ?? null) as AccountingSummary | null);
-      setFiscalYears((yearsResponse.data ?? []) as FiscalYear[]);
+      const years = (yearsResponse.data ?? []) as FiscalYear[];
+      setFiscalYears(years);
+      const currentYearItem = years.find((item) => item.year === year);
+      if (currentYearItem) {
+        const previewResponse = await api.accounting.closingPreview(
+          currentYearItem.id,
+        );
+        setClosingPreview(
+          (previewResponse.data ?? null) as ClosingPreview | null,
+        );
+      } else {
+        setClosingPreview(null);
+      }
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'No se pudo cargar el resumen contable',
@@ -74,7 +105,7 @@ export function OverviewTab() {
     } finally {
       setLoading(false);
     }
-  }, [range]);
+  }, [range, year]);
 
   useEffect(() => {
     void load();
@@ -101,6 +132,56 @@ export function OverviewTab() {
         err instanceof Error
           ? err.message
           : 'No se pudo actualizar el período fiscal',
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function createCurrentFiscalYear() {
+    setSaving(true);
+    setError('');
+    try {
+      await api.accounting.createFiscalYear({
+        year,
+        name: `Gestión ${year}`,
+      });
+      await load();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo crear la gestión fiscal',
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function runClosingAction() {
+    if (!closingModal || !selectedYear) return;
+    setSaving(true);
+    setError('');
+    try {
+      if (closingModal === 'close') {
+        await api.accounting.closeFiscalYear(
+          selectedYear.id,
+          closingReason.trim(),
+        );
+      } else {
+        await api.accounting.reopenFiscalYear(
+          selectedYear.id,
+          closingReason.trim(),
+        );
+      }
+      setClosingModal(null);
+      setClosingReason('');
+      await load();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo actualizar el cierre de gestión',
       );
     } finally {
       setSaving(false);
@@ -217,7 +298,21 @@ export function OverviewTab() {
                 </p>
               </div>
               {!selectedYear ? (
-                <Badge tone="amber">Sin gestión fiscal</Badge>
+                <div className="flex items-center gap-2">
+                  <Badge tone="amber">Sin gestión fiscal</Badge>
+                  {canClose ? (
+                    <Button
+                      size="sm"
+                      onClick={() => void createCurrentFiscalYear()}
+                      disabled={saving}
+                    >
+                      {saving ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : null}
+                      Crear gestión {year}
+                    </Button>
+                  ) : null}
+                </div>
               ) : null}
             </div>
             {periods.length === 0 ? (
@@ -283,6 +378,117 @@ export function OverviewTab() {
               </div>
             )}
           </section>
+
+          {selectedYear ? (
+            <section className="rounded-xl border border-slate-200 bg-white">
+              <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h3 className="font-semibold text-slate-900">
+                    Cierre de gestión {year}
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Cierra ingresos, costos y gastos contra Resultados Acumulados
+                    y marca la gestión como cerrada.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() =>
+                      void downloadAccountingReport('closing-summary', 'pdf', {
+                        year: String(year),
+                      })
+                    }
+                  >
+                    <FileDown className="h-3.5 w-3.5" /> Cierre PDF
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() =>
+                      void downloadAccountingReport('closing-summary', 'xlsx', {
+                        year: String(year),
+                      })
+                    }
+                  >
+                    <FileSpreadsheet className="h-3.5 w-3.5" /> Cierre Excel
+                  </Button>
+                  {closingPreview?.fiscalYear.isClosed ? (
+                    canReopen ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          setClosingReason('');
+                          setClosingModal('reopen');
+                        }}
+                      >
+                        <Unlock className="h-3.5 w-3.5" /> Reabrir gestión
+                      </Button>
+                    ) : null
+                  ) : closingPreview?.canClose && canClose ? (
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      onClick={() => {
+                        setClosingReason('');
+                        setClosingModal('close');
+                      }}
+                    >
+                      <Lock className="h-3.5 w-3.5" /> Cerrar gestión
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+              {closingPreview ? (
+                <div className="space-y-4 px-5 py-4">
+                  <div className="grid gap-3 sm:grid-cols-4">
+                    <Summary
+                      label="Ingresos"
+                      value={money(closingPreview.result.revenue)}
+                    />
+                    <Summary
+                      label="Costos y gastos"
+                      value={money(
+                        Number(closingPreview.result.cost) +
+                          Number(closingPreview.result.expense),
+                      )}
+                    />
+                    <Summary
+                      label="Resultado neto"
+                      value={money(closingPreview.result.netIncome)}
+                    />
+                    <Summary
+                      label="Estado"
+                      value={
+                        closingPreview.fiscalYear.isClosed ? 'Cerrada' : 'Abierta'
+                      }
+                    />
+                  </div>
+                  {closingPreview.closingEntry ? (
+                    <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                      Asiento de cierre:{' '}
+                      <span className="font-mono font-semibold text-slate-800">
+                        {closingPreview.closingEntry.entryNumber}
+                      </span>{' '}
+                      — {closingPreview.closingEntry.description}
+                    </p>
+                  ) : null}
+                  {!closingPreview.fiscalYear.isClosed &&
+                  closingPreview.blockers.length > 0 ? (
+                    <Alert tone="info">
+                      {closingPreview.blockers.join(' ')}
+                    </Alert>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="px-5 py-4 text-sm text-slate-500">
+                  No se pudo cargar la vista previa del cierre de gestión.
+                </p>
+              )}
+            </section>
+          ) : null}
         </>
       ) : (
         <Alert tone="info">
@@ -335,6 +541,62 @@ export function OverviewTab() {
           </div>
         </div>
       </Modal>
+
+      <Modal
+        open={Boolean(closingModal)}
+        onClose={() => {
+          setClosingModal(null);
+          setClosingReason('');
+        }}
+        title={
+          closingModal === 'close'
+            ? `Cerrar gestión ${year}`
+            : `Reabrir gestión ${year}`
+        }
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600">
+            {closingModal === 'close'
+              ? 'Se generará el asiento de cierre, se cerrarán los períodos abiertos y la gestión quedará bloqueada para nuevos asientos. La acción queda auditada.'
+              : 'Se revertirá el asiento de cierre, se reabrirán los períodos de la gestión y se podrán registrar correcciones. Solo SUPER_ADMIN o Contabilidad pueden reabrir una gestión cerrada.'}
+          </p>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">
+              Motivo
+            </label>
+            <Input
+              value={closingReason}
+              onChange={(event) => setClosingReason(event.target.value)}
+              placeholder="Detalle del cierre o reapertura"
+            />
+          </div>
+          {error ? <Alert tone="error">{error}</Alert> : null}
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setClosingModal(null)}>
+              Cancelar
+            </Button>
+            <Button
+              variant={closingModal === 'close' ? 'danger' : 'primary'}
+              onClick={() => void runClosingAction()}
+              disabled={saving || closingReason.trim().length < 3}
+            >
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              Confirmar
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+}
+
+function Summary({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+        {label}
+      </p>
+      <p className="mt-1 text-base font-bold text-slate-900">{value}</p>
     </div>
   );
 }

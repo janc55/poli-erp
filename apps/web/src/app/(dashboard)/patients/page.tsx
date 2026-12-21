@@ -2,7 +2,7 @@
 
 import { FormEvent, Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { api } from '@/lib/api/client';
+import { api, downloadFile } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { calculateAge } from '@/lib/format';
 import { PATIENT_WRITE_ROLES, hasAnyRole } from '@/lib/roles';
@@ -76,6 +76,8 @@ function PatientsContent() {
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const canExportPatients = user?.role === 'SUPER_ADMIN';
 
   async function load() {
     try {
@@ -117,6 +119,20 @@ function PatientsContent() {
     }
   }
 
+  async function exportPatients() {
+    setExporting(true);
+    setError(null);
+    try {
+      await downloadFile('/patients/export', 'pacientes.xlsx');
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'No se pudieron exportar los pacientes',
+      );
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -126,15 +142,27 @@ function PatientsContent() {
             Gestión de pacientes registrados
           </p>
         </div>
-        {canManagePatients && (
-          <button
-            type="button"
-            onClick={() => setModalOpen(true)}
-            className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700"
-          >
-            + Nuevo paciente
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {canExportPatients && (
+            <button
+              type="button"
+              onClick={() => void exportPatients()}
+              disabled={exporting}
+              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {exporting ? 'Exportando...' : 'Exportar Excel'}
+            </button>
+          )}
+          {canManagePatients && (
+            <button
+              type="button"
+              onClick={() => setModalOpen(true)}
+              className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700"
+            >
+              + Nuevo paciente
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">

@@ -8,12 +8,15 @@ import {
   Post,
   Put,
   Query,
+  Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Role } from '@poli-erp/database';
 import { PatientsService } from './patients.service';
 import { CreatePatientDto, UpdatePatientDto } from './dto/patient.dto';
 import { PaginationQueryDto } from '../../shared/dto/pagination.dto';
+import { sendExcelFile } from '../../shared/excel/excel-import';
 import { CurrentUser, AuthUser } from '../../shared/decorators/current-user.decorator';
 import { RequirePermissions, Roles } from '../../shared/decorators/auth.decorators';
 
@@ -33,6 +36,17 @@ export class PatientsController {
   @RequirePermissions('patients:read')
   search(@CurrentUser() user: AuthUser, @Query('q') q: string) {
     return this.service.search(user.clinicId, q ?? '', user);
+  }
+
+  @Get('export')
+  @Roles(Role.SUPER_ADMIN)
+  @RequirePermissions('patients:export')
+  async exportPatients(
+    @CurrentUser() user: AuthUser,
+    @Res() res: Response,
+  ): Promise<void> {
+    const result = await this.service.exportPatients(user.clinicId, user.id);
+    sendExcelFile(res, result.buffer, result.filename);
   }
 
   @Get(':id')

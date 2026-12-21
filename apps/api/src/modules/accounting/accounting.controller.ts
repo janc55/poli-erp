@@ -9,7 +9,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { AccountingEventCode } from '@poli-erp/database';
+import { AccountingEventCode, Role } from '@poli-erp/database';
 import { AccountingService } from './accounting.service';
 import {
   AccountQueryDto,
@@ -147,5 +147,35 @@ export class AccountingController {
     @Body() dto: PeriodActionDto,
   ) {
     return this.service.reopenPeriod(user.clinicId, user.id, id, dto);
+  }
+
+  @Get('fiscal-years/:id/closing-preview')
+  @RequirePermissions('accounting:read')
+  closingPreview(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+  ) {
+    return this.service.getClosingPreview(user.clinicId, id);
+  }
+
+  @Post('fiscal-years/:id/close')
+  @RequirePermissions('accounting:close')
+  closeFiscalYear(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: PeriodActionDto,
+  ) {
+    return this.service.closeFiscalYear(user.clinicId, user.id, id, dto);
+  }
+
+  @Post('fiscal-years/:id/reopen')
+  @RequirePermissions('accounting:close')
+  @Roles(Role.SUPER_ADMIN, Role.ACCOUNTING)
+  reopenFiscalYear(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: PeriodActionDto,
+  ) {
+    return this.service.reopenFiscalYear(user.clinicId, user.id, id, dto);
   }
 }

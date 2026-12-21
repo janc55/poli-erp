@@ -151,4 +151,18 @@ describe('PatientsService', () => {
       expect(mockAudit.log).toHaveBeenCalled();
     });
   });
+
+  describe('exportPatients', () => {
+    it('genera un Excel de pacientes y registra auditoría', async () => {
+      const result = await service.exportPatients('clinic-1', 'actor-1');
+      expect(result.filename).toMatch(/^pacientes-.*\.xlsx$/);
+      expect(result.buffer.subarray(0, 2).toString()).toBe('PK');
+      expect(mockAudit.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'EXPORT',
+          entity: 'Patient',
+        }),
+      );
+    });
+  });
 });

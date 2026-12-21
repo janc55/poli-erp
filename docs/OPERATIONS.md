@@ -9,6 +9,9 @@
 
 ## 2. Backup y restauración
 
+Guía completa (scripts, cifrado, S3/R2/B2, cron, restauración y pruebas):
+[`docs/BACKUPS.md`](./BACKUPS.md).
+
 ### Backup manual
 
 ```sh

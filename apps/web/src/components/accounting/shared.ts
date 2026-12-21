@@ -63,7 +63,11 @@ export function downloadAccountingReport(
     | 'general-ledger'
     | 'trial-balance'
     | 'income-statement'
-    | 'balance-sheet',
+    | 'balance-sheet'
+    | 'journal-book'
+    | 'closing-summary'
+    | 'receivables'
+    | 'payables',
   format: 'pdf' | 'xlsx',
   params: Record<string, string | undefined>,
 ) {

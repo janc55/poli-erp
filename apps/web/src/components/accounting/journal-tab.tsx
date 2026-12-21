@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Ban,
   FileDown,
+  FileSpreadsheet,
   Loader2,
   Plus,
   RefreshCw,
@@ -25,6 +26,7 @@ import {
   ACCOUNTING_STATUS_LABELS,
   CATEGORY_LABELS,
   accountingStatusTone,
+  downloadAccountingReport,
   money,
   todayISO,
 } from './shared';
@@ -175,6 +177,28 @@ export function JournalTab() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <Button
+            variant="secondary"
+            onClick={() =>
+              void downloadAccountingReport('journal-book', 'pdf', {
+                start: startDate || undefined,
+                end: endDate || undefined,
+              })
+            }
+          >
+            <FileDown className="h-4 w-4" /> PDF
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() =>
+              void downloadAccountingReport('journal-book', 'xlsx', {
+                start: startDate || undefined,
+                end: endDate || undefined,
+              })
+            }
+          >
+            <FileSpreadsheet className="h-4 w-4" /> Excel
+          </Button>
           <Button variant="secondary" onClick={() => void load()}>
             <RefreshCw className="h-4 w-4" /> Actualizar
           </Button>

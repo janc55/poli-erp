@@ -6,12 +6,30 @@ import {
 import type { Prisma } from '@poli-erp/database';
 import { PrismaService } from '../../shared/prisma/prisma.service';
 import { AuditService } from '../../shared/audit/audit.service';
+import {
+  buildExcelWorkbook,
+  excelDate,
+  excelDateTime,
+} from '../../shared/excel/excel-export';
 import { CreatePatientDto, UpdatePatientDto } from './dto/patient.dto';
 import { PaginationQueryDto } from '../../shared/dto/pagination.dto';
 import type { AuthUser } from '../../shared/decorators/current-user.decorator';
 
 const SORTABLE_FIELDS = ['lastName', 'firstName', 'dni', 'createdAt'] as const;
 type SortableField = (typeof SORTABLE_FIELDS)[number];
+
+const GENDER_LABELS: Record<string, string> = {
+  MALE: 'Masculino',
+  FEMALE: 'Femenino',
+  OTHER: 'Otro',
+};
+
+const MARITAL_STATUS_LABELS: Record<string, string> = {
+  SINGLE: 'Soltero/a',
+  MARRIED: 'Casado/a',
+  DIVORCED: 'Divorciado/a',
+  WIDOWED: 'Viudo/a',
+};
 
 function resolveOrderBy(query: PaginationQueryDto): Prisma.PatientOrderByWithRelationInput {
   const requested = query.sortBy as SortableField | undefined;
@@ -209,6 +227,91 @@ export class PatientsService {
       orderBy: { createdAt: 'desc' },
     });
     return { success: true, data };
+  }
+
+  async exportPatients(clinicId: string, actorId: string) {
+    const patients = await this.prisma.patient.findMany({
+      where: { clinicId },
+      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+    });
+
+    const columns = [
+      { header: 'ID', width: 38 },
+      { header: 'CI', width: 16 },
+      { header: 'Nombres', width: 24 },
+      { header: 'Apellidos', width: 24 },
+      { header: 'Fecha de nacimiento', width: 16 },
+      { header: 'Género', width: 14 },
+      { header: 'Estado civil', width: 16 },
+      { header: 'Nacionalidad', width: 16 },
+      { header: 'Ocupación', width: 20 },
+      { header: 'Teléfono', width: 16 },
+      { header: 'Teléfono 2', width: 16 },
+      { header: 'Correo electrónico', width: 28 },
+      { header: 'Dirección', width: 32 },
+      { header: 'Ciudad', width: 18 },
+      { header: 'Provincia', width: 18 },
+      { header: 'Código postal', width: 12 },
+      { header: 'Contacto de emergencia', width: 24 },
+      { header: 'Teléfono de emergencia', width: 18 },
+      { header: 'Relación de emergencia', width: 18 },
+      { header: 'Grupo sanguíneo', width: 14 },
+      { header: 'Alergias', width: 30 },
+      { header: 'Enfermedades crónicas', width: 30 },
+      { header: 'Notas', width: 30 },
+      { header: 'Activo', width: 10 },
+      { header: 'Registrado', width: 14 },
+      { header: 'Actualizado', width: 18 },
+    ];
+
+    const rows = patients.map((patient) => [
+      patient.id,
+      patient.dni,
+      patient.firstName,
+      patient.lastName,
+      excelDate(patient.birthDate),
+      GENDER_LABELS[patient.gender] ?? patient.gender,
+      patient.maritalStatus
+        ? MARITAL_STATUS_LABELS[patient.maritalStatus] ?? patient.maritalStatus
+        : '',
+      patient.nationality ?? '',
+      patient.occupation ?? '',
+      patient.phone,
+      patient.phone2 ?? '',
+      patient.email ?? '',
+      patient.address ?? '',
+      patient.city ?? '',
+      patient.province ?? '',
+      patient.postalCode ?? '',
+      patient.emergencyContactName ?? '',
+      patient.emergencyContactPhone ?? '',
+      patient.emergencyContactRelation ?? '',
+      patient.bloodType ?? '',
+      patient.allergies ?? '',
+      patient.chronicDiseases ?? '',
+      patient.notes ?? '',
+      patient.isActive ? 'Sí' : 'No',
+      excelDate(patient.createdAt),
+      excelDateTime(patient.updatedAt),
+    ]);
+
+    const buffer = await buildExcelWorkbook([
+      { name: 'Pacientes', columns, rows },
+    ]);
+
+    await this.audit.log({
+      userId: actorId,
+      action: 'EXPORT',
+      entity: 'Patient',
+      entityId: clinicId,
+      newData: { format: 'xlsx', count: patients.length },
+    });
+
+    const stamp = new Date().toISOString().slice(0, 10);
+    return {
+      buffer,
+      filename: `pacientes-${stamp}.xlsx`,
+    };
   }
 
   async timeline(clinicId: string, patientId: string, user?: AuthUser) {

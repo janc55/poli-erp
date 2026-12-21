@@ -36,6 +36,9 @@ const mockPrisma = {
 };
 
 const mockAudit = { log: jest.fn().mockResolvedValue(undefined) };
+const mockPosting = {
+  postAutomaticEntry: jest.fn(),
+};
 
 const account = (overrides: Record<string, unknown> = {}) => ({
   id: 'account-1',
@@ -59,6 +62,7 @@ describe('AccountingService', () => {
     service = new AccountingService(
       mockPrisma as unknown as PrismaService,
       mockAudit as unknown as AuditService,
+      mockPosting as never,
     );
     jest.clearAllMocks();
     mockPrisma.$transaction.mockImplementation(

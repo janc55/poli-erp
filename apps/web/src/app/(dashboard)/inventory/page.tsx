@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  Download,
   Eye,
   Package,
   Plus,
@@ -11,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '@/lib/api/client';
+import { CatalogExcelImport } from '@/components/admin/catalog-excel-import';
 import { formatCurrency, formatDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
@@ -182,6 +184,22 @@ function ProductsTab() {
   const [category, setCategory] = useState('');
   const [viewProduct, setViewProduct] = useState<Product | null>(null);
   const [newOpen, setNewOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [actionError, setActionError] = useState('');
+
+  async function exportProducts() {
+    setExporting(true);
+    setActionError('');
+    try {
+      await api.inventory.exportProducts();
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'No se pudo exportar el inventario',
+      );
+    } finally {
+      setExporting(false);
+    }
+  }
 
   async function load() {
     setLoading(true);
@@ -244,14 +262,62 @@ function ProductsTab() {
             Buscar
           </button>
         </form>
-        <button
-          onClick={() => setNewOpen(true)}
-          className="flex items-center gap-2 rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700"
-        >
-          <Plus className="h-4 w-4" />
-          Crear producto
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <CatalogExcelImport
+            title="Importar productos de inventario"
+            templatePath="/inventory/products/import-template"
+            templateFilename="plantilla-productos-inventario.xlsx"
+            columns={[
+              'Código',
+              'Nombre',
+              'Categoría',
+              'Descripción',
+              'Unidad',
+              'Precio compra (Bs)',
+              'Precio venta (Bs)',
+              'Stock inicial',
+              'Stock mínimo',
+              'Stock máximo',
+              'Ubicación',
+              'Fabricante',
+              'Presentación',
+              'Concentración',
+              'Código proveedor',
+              'Activo',
+            ]}
+            notes={[
+              'Obligatorias: Nombre y Categoría. Categorías: Medicamento genérico, Medicamento de marca, Medicamento controlado, Insumo médico, Equipo médico, Material de oficina.',
+              'Si el Código ya existe se actualizan los datos del producto sin cambiar el stock actual.',
+              'Stock inicial solo se aplica a productos nuevos; para ajustar stock usa Movimientos.',
+              'Las filas que empiezan con "EJEMPLO:" se ignoran.',
+            ]}
+            importFile={api.inventory.importProducts}
+            onImported={load}
+          />
+          <button
+            type="button"
+            onClick={() => void exportProducts()}
+            disabled={exporting}
+            className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <Download className="h-4 w-4" />
+            {exporting ? 'Exportando...' : 'Exportar Excel'}
+          </button>
+          <button
+            onClick={() => setNewOpen(true)}
+            className="flex items-center gap-2 rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700"
+          >
+            <Plus className="h-4 w-4" />
+            Crear producto
+          </button>
+        </div>
       </div>
+
+      {actionError && (
+        <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          {actionError}
+        </p>
+      )}
 
       <div className="rounded-xl border border-slate-200 bg-white">
         <div className="overflow-x-auto">
@@ -818,7 +884,20 @@ function SuppliersTab() {
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-end">
+      <div className="flex flex-wrap justify-end gap-2">
+        <CatalogExcelImport
+          title="Importar proveedores"
+          templatePath="/inventory/suppliers/import-template"
+          templateFilename="plantilla-proveedores.xlsx"
+          columns={['Código', 'Nombre', 'Teléfono', 'Correo', 'Dirección', 'Activo']}
+          notes={[
+            'Obligatorias: Código y Nombre.',
+            'Si el código existe se actualizan los datos del proveedor; si no, se crea.',
+            'El archivo de exportación de inventario incluye la hoja Proveedores.',
+          ]}
+          importFile={api.inventory.importSuppliers}
+          onImported={load}
+        />
         <button
           onClick={() => setOpenNew(true)}
           className="flex items-center gap-2 rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700"
@@ -889,25 +968,21 @@ function NewSupplierModal({
   onClose: () => void;
   onCreated: () => void;
 }) {
+  const [code, setCode] = useState('');
   const [name, setName] = useState('');
-  const [contactName, setContactName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [rnc, setRnc] = useState('');
   const [address, setAddress] = useState('');
-  const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     if (!open) {
+      setCode('');
       setName('');
-      setContactName('');
       setPhone('');
       setEmail('');
-      setRnc('');
       setAddress('');
-      setNotes('');
       setError('');
     }
   }, [open]);
@@ -916,6 +991,10 @@ function NewSupplierModal({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!code.trim()) {
+      setError('El código es requerido');
+      return;
+    }
     if (!name.trim()) {
       setError('El nombre es requerido');
       return;
@@ -923,37 +1002,13 @@ function NewSupplierModal({
     setSaving(true);
     setError('');
     try {
-      const res = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001'}/api/inventory/suppliers`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(typeof window !== 'undefined' && localStorage.getItem('accessToken')
-              ? { Authorization: `Bearer ${localStorage.getItem('accessToken')}` }
-              : {}),
-          },
-          body: JSON.stringify({
-            name,
-            contactName: contactName || undefined,
-            phone: phone || undefined,
-            email: email || undefined,
-            rnc: rnc || undefined,
-            address: address || undefined,
-            notes: notes || undefined,
-          }),
-        },
-      );
-      if (!res.ok) {
-        let msg = `Error ${res.status}`;
-        try {
-          const body = await res.json();
-          if (body?.message) {
-            msg = typeof body.message === 'string' ? body.message : body.message.join(', ');
-          }
-        } catch {}
-        throw new Error(msg);
-      }
+      await api.inventory.createSupplier({
+        code: code.trim(),
+        name: name.trim(),
+        phone: phone.trim() || undefined,
+        email: email.trim() || undefined,
+        address: address.trim() || undefined,
+      });
       onCreated();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al crear proveedor');
@@ -967,20 +1022,24 @@ function NewSupplierModal({
       <form onSubmit={handleSubmit} className="grid gap-4 md:grid-cols-2">
         <div className="md:col-span-2">
           <label className="mb-1 block text-sm font-medium text-slate-700">
+            Código <span className="text-red-500">*</span>
+          </label>
+          <input
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            required
+            placeholder="Ej. PROV-001"
+            className={inputClass}
+          />
+        </div>
+        <div className="md:col-span-2">
+          <label className="mb-1 block text-sm font-medium text-slate-700">
             Nombre <span className="text-red-500">*</span>
           </label>
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
             required
-            className={inputClass}
-          />
-        </div>
-        <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700">Contacto</label>
-          <input
-            value={contactName}
-            onChange={(e) => setContactName(e.target.value)}
             className={inputClass}
           />
         </div>
@@ -997,24 +1056,11 @@ function NewSupplierModal({
             className={inputClass}
           />
         </div>
-        <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700">RNC</label>
-          <input value={rnc} onChange={(e) => setRnc(e.target.value)} className={inputClass} />
-        </div>
         <div className="md:col-span-2">
           <label className="mb-1 block text-sm font-medium text-slate-700">Dirección</label>
           <input
             value={address}
             onChange={(e) => setAddress(e.target.value)}
-            className={inputClass}
-          />
-        </div>
-        <div className="md:col-span-2">
-          <label className="mb-1 block text-sm font-medium text-slate-700">Notas</label>
-          <textarea
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            rows={2}
             className={inputClass}
           />
         </div>
