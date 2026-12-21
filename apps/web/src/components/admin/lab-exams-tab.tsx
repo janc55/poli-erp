@@ -7,6 +7,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
+import { CatalogExcelImport } from '@/components/admin/catalog-excel-import';
 import { LabExamType, LabValueType } from '@/lib/lab';
 
 interface AnalyteForm {
@@ -381,9 +382,34 @@ export function LabExamsTab() {
           placeholder="Buscar por nombre, código o categoría..."
           className="w-full max-w-md rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100"
         />
-        <Button onClick={openCreate}>
-          <Plus className="h-4 w-4" /> Nuevo examen
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <CatalogExcelImport
+            title="Importar exámenes de laboratorio desde Excel"
+            templatePath="/lab-orders/exam-types/import-template"
+            templateFilename="plantilla-examenes-laboratorio.xlsx"
+            columns={[
+              'Nombre',
+              'Categoría',
+              'Tipo de muestra',
+              'Método',
+              'Precio (Bs)',
+              'Tiempo de entrega (horas)',
+              'Requiere orden médica',
+              'Código LOINC',
+            ]}
+            notes={[
+              'Obligatorias: Nombre y Precio (Bs).',
+              'Requiere orden médica acepta Sí o No; si queda vacío se asume Sí.',
+              'Si el examen ya existe (mismo nombre), se actualizan sus datos básicos y se conservan analitos e insumos.',
+              'Los exámenes nuevos se crean con un analito genérico “Resultado” para usarse de inmediato; puedes editarlo antes de registrar órdenes.',
+            ]}
+            importFile={(formData) => api.lab.importExamTypes(formData)}
+            onImported={load}
+          />
+          <Button onClick={openCreate}>
+            <Plus className="h-4 w-4" /> Nuevo examen
+          </Button>
+        </div>
       </div>
 
       {error ? <Alert tone="error">{error}</Alert> : null}

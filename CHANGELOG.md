@@ -8,6 +8,7 @@
 - Nuevo rol `IMAGING` con permisos granulares `imaging:*`, acceso desde HCE, sidebar, Administración y Reportes.
 - Integración con órdenes de servicio (`IMAGING_ORDER`), seguros, adelantos, inventario de insumos y notificación `IMAGING_REPORT_READY`.
 - Estudios demo frecuentes de Tomografía, Ecografía y Rayos X en el seed.
+- Importación masiva desde Excel `.xlsx` para catálogos de laboratorio e imagenología, con plantillas descargables, actualización por nombre y reporte de filas con error. Ver `docs/CATALOG_IMPORT.md`.
 
 ## [1.1.0] — 2026-12-04
 

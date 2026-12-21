@@ -745,6 +745,8 @@ export const api = {
       rawRequest(`/lab-orders/exam-types/${id}/deactivate`, { method: 'PATCH' }),
     activateExamType: (id: string) =>
       rawRequest(`/lab-orders/exam-types/${id}/activate`, { method: 'PATCH' }),
+    importExamTypes: (formData: FormData) =>
+      uploadFile<ApiResponse<unknown>>('/lab-orders/exam-types/import', formData),
   },
 
   // Imaging orders
@@ -846,6 +848,11 @@ export const api = {
       rawRequest(`/imaging-orders/study-types/${id}/activate`, {
         method: 'PATCH',
       }),
+    importStudyTypes: (formData: FormData) =>
+      uploadFile<ApiResponse<unknown>>(
+        '/imaging-orders/study-types/import',
+        formData,
+      ),
   },
 
   // Accounting

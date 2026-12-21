@@ -295,6 +295,7 @@ GET    /api/reports/clinical?start=&end=
 
 - [Identidad visual y modo oscuro](docs/BRAND.md)
 - [Módulo de Imagenología](docs/IMAGING.md)
+- [Importación de catálogos desde Excel](docs/CATALOG_IMPORT.md)
 - [Despliegue en Dokploy](docs/DEPLOY_DOKPLOY.md)
 - [Checklist de go-live](docs/GO_LIVE_CHECKLIST.md)
 - [Runbook de operaciones](docs/OPERATIONS.md)

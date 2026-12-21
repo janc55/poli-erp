@@ -30,6 +30,7 @@ import {
 } from './dto/imaging-order.dto';
 import { PdfService } from '../../shared/pdf/pdf.service';
 import { sendPdf } from '../../shared/pdf/send-pdf';
+import { sendExcelFile } from '../../shared/excel/excel-import';
 import { CurrentUser, AuthUser } from '../../shared/decorators/current-user.decorator';
 import { RequirePermissions } from '../../shared/decorators/auth.decorators';
 
@@ -65,6 +66,17 @@ export class ImagingOrdersController {
       user.clinicId,
       includeInactive === 'true' && canSeeInactive,
     );
+  }
+
+  @Get('study-types/import-template')
+  @RequirePermissions('imaging:manage')
+  async importTemplate(
+    @CurrentUser() user: AuthUser,
+    @Res() res: Response,
+  ): Promise<void> {
+    void user;
+    const buffer = await this.service.imagingStudyImportTemplate();
+    sendExcelFile(res, buffer, 'plantilla-estudios-imagenologia.xlsx');
   }
 
   @Get(':id')
@@ -231,6 +243,19 @@ export class ImagingOrdersController {
       attachmentId,
       user,
     );
+  }
+
+  @Post('study-types/import')
+  @RequirePermissions('imaging:manage')
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }),
+  )
+  importStudyTypes(
+    @CurrentUser() user: AuthUser,
+    @UploadedFile() file: Express.Multer.File | undefined,
+  ) {
+    return this.service.importStudyTypes(user.clinicId, user.id, file);
   }
 
   @Post('study-types')

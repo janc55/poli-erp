@@ -39,6 +39,8 @@ Módulo operativo del ERP para Tomografía, Ecografía y Rayos X. Funciona con e
 
 Administración → **Estudios de imagenología** (`/admin`). Campos principales: modalidad, categoría, región, precio, duración, tiempo de entrega, indicaciones de preparación, orden médica requerida, contraste, control de embarazo e insumos. Cada estudio se sincroniza con `ServiceCatalogItem` en el área `IMAGING`.
 
+El catálogo puede cargarse masivamente desde Excel con **Importar Excel** en Administración (ver `docs/CATALOG_IMPORT.md`).
+
 El seed demo carga estudios frecuentes de Tomografía, Ecografía y Rayos X. En producción el catálogo real se carga desde Administración.
 
 ## Integraciones

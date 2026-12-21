@@ -8,8 +8,11 @@
   Put,
   Query,
   Res,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { LabOrdersService } from './lab-orders.service';
 import {
@@ -26,6 +29,7 @@ import {
 } from './dto/lab-order.dto';
 import { PdfService } from '../../shared/pdf/pdf.service';
 import { sendPdf } from '../../shared/pdf/send-pdf';
+import { sendExcelFile } from '../../shared/excel/excel-import';
 import {
   CurrentUser,
   AuthUser,
@@ -64,6 +68,17 @@ export class LabOrdersController {
       user.clinicId,
       includeInactive === 'true' && canSeeInactive,
     );
+  }
+
+  @Get('exam-types/import-template')
+  @RequirePermissions('laboratory:manage')
+  async importTemplate(
+    @CurrentUser() user: AuthUser,
+    @Res() res: Response,
+  ): Promise<void> {
+    void user;
+    const buffer = await this.service.labExamImportTemplate();
+    sendExcelFile(res, buffer, 'plantilla-examenes-laboratorio.xlsx');
   }
 
   @Get(':id')
@@ -155,6 +170,19 @@ export class LabOrdersController {
     @Body() dto: DeliverLabOrderDto,
   ) {
     return this.service.deliver(user.clinicId, user.id, id, dto, user);
+  }
+
+  @Post('exam-types/import')
+  @RequirePermissions('laboratory:manage')
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }),
+  )
+  importExamTypes(
+    @CurrentUser() user: AuthUser,
+    @UploadedFile() file: Express.Multer.File | undefined,
+  ) {
+    return this.service.importExamTypes(user.clinicId, user.id, file);
   }
 
   @Post('exam-types')

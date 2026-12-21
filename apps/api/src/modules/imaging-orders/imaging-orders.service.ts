@@ -43,6 +43,101 @@ import {
   ValidateImagingOrderDto,
 } from './dto/imaging-order.dto';
 import { generateImagingStudyCode } from './imaging-code';
+import {
+  buildExcelTemplate,
+  cellValue,
+  hasColumn,
+  normalizeKey,
+  parseBoolean,
+  parseNonNegativeInteger,
+  parseNumber,
+  readExcelSheet,
+} from '../../shared/excel/excel-import';
+
+const IMAGING_IMPORT_COLUMNS = [
+  { header: 'Nombre', width: 38 },
+  { header: 'Modalidad', width: 18 },
+  { header: 'Categoría', width: 22 },
+  { header: 'Región / parte del cuerpo', width: 24 },
+  { header: 'Precio (Bs)', width: 14 },
+  { header: 'Duración (min)', width: 14 },
+  { header: 'Tiempo de entrega (horas)', width: 18 },
+  { header: 'Requiere orden médica', width: 18 },
+  { header: 'Requiere contraste', width: 16 },
+  { header: 'Control de embarazo', width: 16 },
+  { header: 'Preparación', width: 40 },
+  { header: 'Descripción', width: 40 },
+];
+
+function parseImagingModality(
+  value: string,
+  fallbackText = '',
+): ImagingModality | undefined {
+  const key = normalizeKey(value);
+  if (key) {
+    const aliases: Record<string, ImagingModality> = {
+      x_ray: ImagingModality.X_RAY,
+      'x ray': ImagingModality.X_RAY,
+      'rayos x': ImagingModality.X_RAY,
+      'rayos-x': ImagingModality.X_RAY,
+      radiografia: ImagingModality.X_RAY,
+      rx: ImagingModality.X_RAY,
+      ultrasound: ImagingModality.ULTRASOUND,
+      ecografia: ImagingModality.ULTRASOUND,
+      ultrasonido: ImagingModality.ULTRASOUND,
+      eco: ImagingModality.ULTRASOUND,
+      ct: ImagingModality.CT,
+      tac: ImagingModality.CT,
+      tomografia: ImagingModality.CT,
+      'tomografia computarizada': ImagingModality.CT,
+      mri: ImagingModality.MRI,
+      resonancia: ImagingModality.MRI,
+      'resonancia magnetica': ImagingModality.MRI,
+      mammography: ImagingModality.MAMMOGRAPHY,
+      mamografia: ImagingModality.MAMMOGRAPHY,
+      fluoroscopy: ImagingModality.FLUOROSCOPY,
+      fluoroscopia: ImagingModality.FLUOROSCOPY,
+      other: ImagingModality.OTHER,
+      otro: ImagingModality.OTHER,
+      otra: ImagingModality.OTHER,
+    };
+    if (aliases[key]) return aliases[key];
+    if (key.includes('tomograf') || key === 'ct' || key === 'tac') {
+      return ImagingModality.CT;
+    }
+    if (key.includes('ecograf') || key.includes('ultrason')) {
+      return ImagingModality.ULTRASOUND;
+    }
+    if (
+      key.includes('rayos') ||
+      key.includes('radiograf') ||
+      key === 'rx'
+    ) {
+      return ImagingModality.X_RAY;
+    }
+    if (key.includes('resonancia')) return ImagingModality.MRI;
+    if (key.includes('mamograf')) return ImagingModality.MAMMOGRAPHY;
+    if (key.includes('fluoroscop')) return ImagingModality.FLUOROSCOPY;
+    throw new Error(`Modalidad no reconocida: "${value}"`);
+  }
+  const text = normalizeKey(fallbackText);
+  if (!text) return undefined;
+  if (text.includes('tomograf') || /\bct\b/.test(text)) return ImagingModality.CT;
+  if (text.includes('ecograf') || text.includes('ultrason')) {
+    return ImagingModality.ULTRASOUND;
+  }
+  if (
+    text.includes('rayos') ||
+    text.includes('radiograf') ||
+    /\brx\b/.test(text)
+  ) {
+    return ImagingModality.X_RAY;
+  }
+  if (text.includes('resonancia')) return ImagingModality.MRI;
+  if (text.includes('mamograf')) return ImagingModality.MAMMOGRAPHY;
+  if (text.includes('fluoroscop')) return ImagingModality.FLUOROSCOPY;
+  return ImagingModality.OTHER;
+}
 
 const ALLOWED_ATTACHMENT_MIME_TYPES = [
   'application/pdf',
@@ -1453,6 +1548,229 @@ export class ImagingOrdersService {
       newData: updated,
     });
     return { success: true, data: updated };
+  }
+
+  async imagingStudyImportTemplate(): Promise<Buffer> {
+    return buildExcelTemplate({
+      sheetName: 'Estudios',
+      columns: IMAGING_IMPORT_COLUMNS,
+      sampleRows: [
+        [
+          'EJEMPLO: Ecografía abdominal',
+          'Ecografía',
+          'Ecografía',
+          'Abdomen',
+          '180',
+          '20',
+          '1',
+          'No',
+          'No',
+          'No',
+          'Ayuno de 6 a 8 horas.',
+          'Evaluación ecográfica de órganos abdominales.',
+        ],
+        [
+          'EJEMPLO: Tomografía de tórax simple',
+          'Tomografía',
+          'Tomografía',
+          'Tórax',
+          '520',
+          '15',
+          '4',
+          'Sí',
+          'No',
+          'Sí',
+          'Retirar objetos metálicos de la zona.',
+          'Estudio tomográfico de tórax sin contraste.',
+        ],
+      ],
+      instructions: [
+        'Completa una fila por estudio. Las filas que comienzan con "EJEMPLO:" se ignoran automáticamente.',
+        'Columnas obligatorias: Nombre y Precio (Bs).',
+        'Modalidad acepta: Rayos X, Ecografía, Tomografía, Resonancia magnética, Mamografía, Fluoroscopía u Otro. Si se deja vacía, se intenta inferir por el nombre o categoría.',
+        'Columnas opcionales: Categoría, Región / parte del cuerpo, Duración (min), Tiempo de entrega (horas), Requiere orden médica, Requiere contraste, Control de embarazo, Preparación y Descripción.',
+        'Los campos Sí/No aceptan Sí o No. Si Requiere orden médica queda vacío, se asume Sí; contraste y control de embarazo se asumen No.',
+        'Si el estudio ya existe (mismo nombre, sin distinguir mayúsculas), se actualizan sus datos básicos sin borrar insumos configurados.',
+        'El precio puede escribirse como 180, 180.50 o 1.234,56.',
+        'Usa el formato .xlsx. No cambies los nombres de las columnas de la primera hoja.',
+      ],
+    });
+  }
+
+  async importStudyTypes(
+    clinicId: string,
+    actorId: string,
+    file: Express.Multer.File | undefined,
+  ) {
+    if (!file) {
+      throw new BadRequestException(
+        'Debe adjuntar un archivo Excel (.xlsx) en el campo "file"',
+      );
+    }
+    const sheet = await readExcelSheet(file.buffer);
+    if (
+      !hasColumn(sheet, 'Nombre', 'Estudio', 'Examen') ||
+      !hasColumn(sheet, 'Precio (Bs)', 'Precio', 'Costo')
+    ) {
+      throw new BadRequestException(
+        'La plantilla debe incluir al menos las columnas Nombre y Precio (Bs)',
+      );
+    }
+
+    const errors: Array<{ row: number; name: string; message: string }> = [];
+    let totalRows = 0;
+    let created = 0;
+    let updated = 0;
+
+    const existing = await this.prisma.imagingStudyType.findMany({
+      where: { clinicId },
+      select: { id: true, name: true },
+    });
+    const existingByName = new Map(
+      existing.map((study) => [study.name.trim().toLowerCase(), study]),
+    );
+    const seenNames = new Set<string>();
+
+    for (const row of sheet.rows) {
+      const rawName = cellValue(row, 'Nombre', 'Estudio', 'Examen');
+      if (/^ejemplo\b/i.test(rawName)) continue;
+      totalRows += 1;
+      try {
+        const name = rawName.trim();
+        if (!name) throw new Error('El nombre del estudio es obligatorio');
+        const key = name.toLowerCase();
+        if (seenNames.has(key)) {
+          throw new Error('El estudio está repetido en el archivo');
+        }
+        seenNames.add(key);
+
+        const price = parseNumber(
+          cellValue(row, 'Precio (Bs)', 'Precio', 'Costo'),
+        );
+        if (price === null || price < 0) {
+          throw new Error('El precio debe ser un número mayor o igual a 0');
+        }
+        const modalityRaw = cellValue(row, 'Modalidad', 'Tipo', 'Tipo de estudio');
+        const category =
+          cellValue(row, 'Categoría', 'Categoria', 'Área', 'Area', 'Grupo') ||
+          undefined;
+        const bodyPart =
+          cellValue(
+            row,
+            'Región / parte del cuerpo',
+            'Region / parte del cuerpo',
+            'Región',
+            'Region',
+            'Parte del cuerpo',
+            'Zona',
+          ) || undefined;
+        const description =
+          cellValue(row, 'Descripción', 'Descripcion', 'Detalle') || undefined;
+        const preparationInstructions =
+          cellValue(
+            row,
+            'Preparación',
+            'Preparacion',
+            'Indicaciones',
+            'Indicaciones de preparación',
+            'Preparación del paciente',
+          ) || undefined;
+        const durationMinutes = parseNonNegativeInteger(
+          cellValue(row, 'Duración (min)', 'Duracion (min)', 'Duración', 'Duracion', 'Minutos'),
+          'Duración',
+        );
+        const turnaroundHours = parseNonNegativeInteger(
+          cellValue(
+            row,
+            'Tiempo de entrega (horas)',
+            'Tiempo de entrega',
+            'Horas',
+          ),
+          'Tiempo de entrega',
+        );
+        const requiresMedicalOrder = parseBoolean(
+          cellValue(
+            row,
+            'Requiere orden médica',
+            'Requiere orden medica',
+            'Orden médica',
+            'Orden medica',
+          ),
+        );
+        const requiresContrast = parseBoolean(
+          cellValue(row, 'Requiere contraste', 'Contraste'),
+        );
+        const requiresPregnancyCheck = parseBoolean(
+          cellValue(
+            row,
+            'Control de embarazo',
+            'Requiere control de embarazo',
+            'Embarazo',
+          ),
+        );
+        const modality = parseImagingModality(
+          modalityRaw,
+          `${category ?? ''} ${name} ${description ?? ''}`,
+        );
+
+        const current = existingByName.get(key);
+        if (current) {
+          await this.updateStudyType(clinicId, actorId, current.id, {
+            name,
+            ...(modality !== undefined && { modality }),
+            category,
+            bodyPart,
+            description,
+            preparationInstructions,
+            durationMinutes: durationMinutes ?? undefined,
+            turnaroundHours: turnaroundHours ?? undefined,
+            requiresMedicalOrder,
+            requiresContrast,
+            requiresPregnancyCheck,
+            price,
+          });
+          updated += 1;
+        } else {
+          const result = await this.createStudyType(clinicId, actorId, {
+            name,
+            modality: modality ?? ImagingModality.OTHER,
+            category,
+            bodyPart,
+            description,
+            preparationInstructions,
+            durationMinutes: durationMinutes ?? undefined,
+            turnaroundHours: turnaroundHours ?? undefined,
+            requiresMedicalOrder: requiresMedicalOrder ?? true,
+            requiresContrast: requiresContrast ?? false,
+            requiresPregnancyCheck: requiresPregnancyCheck ?? false,
+            price,
+          });
+          existingByName.set(key, {
+            id: result.data.id,
+            name,
+          });
+          created += 1;
+        }
+      } catch (error) {
+        errors.push({
+          row: row.rowNumber,
+          name: rawName.trim() || '—',
+          message:
+            error instanceof Error ? error.message : 'No se pudo importar la fila',
+        });
+      }
+    }
+
+    return {
+      success: true,
+      data: {
+        totalRows,
+        created,
+        updated,
+        failed: errors.length,
+        errors,
+      },
+    };
   }
 
   async setStudyTypeActive(

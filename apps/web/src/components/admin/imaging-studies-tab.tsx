@@ -7,6 +7,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
+import { CatalogExcelImport } from '@/components/admin/catalog-excel-import';
 import {
   IMAGING_MODALITY_LABELS,
   IMAGING_MODALITY_OPTIONS,
@@ -264,9 +265,38 @@ export function ImagingStudiesTab() {
             insumos.
           </p>
         </div>
-        <Button onClick={openCreate}>
-          <Plus className="h-4 w-4" /> Nuevo estudio
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <CatalogExcelImport
+            title="Importar estudios de imagenología desde Excel"
+            templatePath="/imaging-orders/study-types/import-template"
+            templateFilename="plantilla-estudios-imagenologia.xlsx"
+            columns={[
+              'Nombre',
+              'Modalidad',
+              'Categoría',
+              'Región / parte del cuerpo',
+              'Precio (Bs)',
+              'Duración (min)',
+              'Tiempo de entrega (horas)',
+              'Requiere orden médica',
+              'Requiere contraste',
+              'Control de embarazo',
+              'Preparación',
+              'Descripción',
+            ]}
+            notes={[
+              'Obligatorias: Nombre y Precio (Bs).',
+              'Modalidad acepta Rayos X, Ecografía, Tomografía, Resonancia magnética, Mamografía, Fluoroscopía u Otro; si se deja vacía se infiere por el nombre o categoría.',
+              'Requiere orden médica acepta Sí o No (vacío = Sí); contraste y control de embarazo se asumen No si quedan vacíos.',
+              'Si el estudio ya existe (mismo nombre), se actualizan sus datos básicos y se conservan los insumos configurados.',
+            ]}
+            importFile={(formData) => api.imaging.importStudyTypes(formData)}
+            onImported={load}
+          />
+          <Button onClick={openCreate}>
+            <Plus className="h-4 w-4" /> Nuevo estudio
+          </Button>
+        </div>
       </div>
 
       {error ? <Alert tone="error">{error}</Alert> : null}

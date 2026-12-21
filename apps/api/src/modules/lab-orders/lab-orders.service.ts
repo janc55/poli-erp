@@ -42,6 +42,26 @@ import {
   ValidateLabOrderDto,
 } from './dto/lab-order.dto';
 import { generateLabExamCode, isValidLoinc } from './lab-code';
+import {
+  buildExcelTemplate,
+  cellValue,
+  hasColumn,
+  parseBoolean,
+  parseNonNegativeInteger,
+  parseNumber,
+  readExcelSheet,
+} from '../../shared/excel/excel-import';
+
+const LAB_IMPORT_COLUMNS = [
+  { header: 'Nombre', width: 36 },
+  { header: 'Categoría', width: 24 },
+  { header: 'Tipo de muestra', width: 20 },
+  { header: 'Método', width: 22 },
+  { header: 'Precio (Bs)', width: 14 },
+  { header: 'Tiempo de entrega (horas)', width: 18 },
+  { header: 'Requiere orden médica', width: 18 },
+  { header: 'Código LOINC', width: 16 },
+];
 
 const ORDER_INCLUDE = {
   patient: {
@@ -1510,6 +1530,196 @@ export class LabOrdersService {
       newData: updated,
     });
     return { success: true, data: updated };
+  }
+
+  async labExamImportTemplate(): Promise<Buffer> {
+    return buildExcelTemplate({
+      sheetName: 'Exámenes',
+      columns: LAB_IMPORT_COLUMNS,
+      sampleRows: [
+        [
+          'EJEMPLO: Hemograma completo',
+          'Hematología',
+          'SANGRE_ENTERA',
+          'Automatizado',
+          '80',
+          '4',
+          'Sí',
+          '',
+        ],
+        [
+          'EJEMPLO: Glucosa en ayunas',
+          'Química sanguínea',
+          'SUERO',
+          'Enzimático',
+          '35',
+          '2',
+          'No',
+          '',
+        ],
+      ],
+      instructions: [
+        'Completa una fila por examen. Las filas que comienzan con "EJEMPLO:" se ignoran automáticamente.',
+        'Columnas obligatorias: Nombre y Precio (Bs).',
+        'Categoría, Tipo de muestra, Método, Tiempo de entrega (horas), Requiere orden médica y Código LOINC son opcionales.',
+        'Requiere orden médica acepta Sí o No. Si se deja vacío, se asume Sí.',
+        'Si el examen ya existe (mismo nombre, sin distinguir mayúsculas), se actualizan sus datos básicos sin borrar analitos ni insumos.',
+        'Los exámenes nuevos se crean con un analito genérico "Resultado" (texto) para poder usarse de inmediato; puedes editar sus analitos desde Administración antes de registrar órdenes.',
+        'El precio puede escribirse como 80, 80.50 o 1.234,56.',
+        'Usa el formato .xlsx. No cambies los nombres de las columnas de la primera hoja.',
+      ],
+    });
+  }
+
+  async importExamTypes(
+    clinicId: string,
+    actorId: string,
+    file: Express.Multer.File | undefined,
+  ) {
+    if (!file) {
+      throw new BadRequestException(
+        'Debe adjuntar un archivo Excel (.xlsx) en el campo "file"',
+      );
+    }
+    const sheet = await readExcelSheet(file.buffer);
+    if (
+      !hasColumn(sheet, 'Nombre', 'Examen', 'Prueba') ||
+      !hasColumn(sheet, 'Precio (Bs)', 'Precio', 'Costo')
+    ) {
+      throw new BadRequestException(
+        'La plantilla debe incluir al menos las columnas Nombre y Precio (Bs)',
+      );
+    }
+
+    const errors: Array<{ row: number; name: string; message: string }> = [];
+    let totalRows = 0;
+    let created = 0;
+    let updated = 0;
+
+    const existing = await this.prisma.labExamType.findMany({
+      where: { clinicId },
+      select: { id: true, name: true },
+    });
+    const existingByName = new Map(
+      existing.map((exam) => [exam.name.trim().toLowerCase(), exam]),
+    );
+    const seenNames = new Set<string>();
+
+    for (const row of sheet.rows) {
+      const rawName = cellValue(row, 'Nombre', 'Examen', 'Prueba');
+      if (/^ejemplo\b/i.test(rawName)) continue;
+      totalRows += 1;
+      try {
+        const name = rawName.trim();
+        if (!name) throw new Error('El nombre del examen es obligatorio');
+        const key = name.toLowerCase();
+        if (seenNames.has(key)) {
+          throw new Error('El examen está repetido en el archivo');
+        }
+        seenNames.add(key);
+
+        const price = parseNumber(
+          cellValue(row, 'Precio (Bs)', 'Precio', 'Costo'),
+        );
+        if (price === null || price < 0) {
+          throw new Error('El precio debe ser un número mayor o igual a 0');
+        }
+        const category =
+          cellValue(row, 'Categoría', 'Categoria', 'Área', 'Area', 'Grupo') ||
+          undefined;
+        const sampleType =
+          cellValue(
+            row,
+            'Tipo de muestra',
+            'Muestra',
+            'Tipo muestra',
+          ) || undefined;
+        const method =
+          cellValue(row, 'Método', 'Metodo', 'Técnica', 'Tecnica') || undefined;
+        const turnaroundHours = parseNonNegativeInteger(
+          cellValue(
+            row,
+            'Tiempo de entrega (horas)',
+            'Tiempo de entrega',
+            'Horas',
+          ),
+          'Tiempo de entrega',
+        );
+        const requiresMedicalOrder = parseBoolean(
+          cellValue(
+            row,
+            'Requiere orden médica',
+            'Requiere orden medica',
+            'Orden médica',
+            'Orden medica',
+          ),
+        );
+        const loincCode =
+          cellValue(row, 'Código LOINC', 'Codigo LOINC', 'LOINC') || undefined;
+        if (loincCode && !isValidLoinc(loincCode)) {
+          throw new Error(
+            `Código LOINC inválido: "${loincCode}" (formato esperado: 12345-6)`,
+          );
+        }
+
+        const current = existingByName.get(key);
+        if (current) {
+          await this.updateExamType(clinicId, actorId, current.id, {
+            name,
+            category,
+            sampleType,
+            method,
+            price,
+            turnaroundHours: turnaroundHours ?? undefined,
+            requiresMedicalOrder,
+            loincCode,
+          });
+          updated += 1;
+        } else {
+          const result = await this.createExamType(clinicId, actorId, {
+            name,
+            category,
+            sampleType,
+            method,
+            price,
+            turnaroundHours: turnaroundHours ?? undefined,
+            requiresMedicalOrder: requiresMedicalOrder ?? true,
+            loincCode,
+            analytes: [
+              {
+                code: 'RES',
+                name: 'Resultado',
+                valueType: LabValueType.TEXT,
+                sortOrder: 0,
+              },
+            ],
+          });
+          existingByName.set(key, {
+            id: result.data.id,
+            name,
+          });
+          created += 1;
+        }
+      } catch (error) {
+        errors.push({
+          row: row.rowNumber,
+          name: rawName.trim() || '—',
+          message:
+            error instanceof Error ? error.message : 'No se pudo importar la fila',
+        });
+      }
+    }
+
+    return {
+      success: true,
+      data: {
+        totalRows,
+        created,
+        updated,
+        failed: errors.length,
+        errors,
+      },
+    };
   }
 
   async setExamTypeActive(
