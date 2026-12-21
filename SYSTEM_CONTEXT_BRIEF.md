@@ -24,10 +24,10 @@ ERP/HIS para el Policonsultorio UNIOR (Bolivia, moneda `BOB`/`Bs.`, `es-BO`, zon
 - **Pacientes y agenda**: pacientes con datos completos, búsqueda, timeline, citas con validación de disponibilidad, reprogramación, cancelación, lista de espera, check-in y cola OPD en tiempo real (Socket.IO con polling de respaldo), consultorios.
 - **Clínica**: HCE versionada con diagnósticos CIE-10, signos vitales, firma/impresión PDF, recetas con PDF/QR y dispensación, documentos del paciente con upload/descarga (local/S3), laboratorio (catálogo, órdenes, resultados, validación/corrección, insumos) e imagenología (catálogo, órdenes internas/externas/directas, realización con checklist, informe narrativo, validación/corrección, adjuntos/URL PACS, PDF).
 - **Comercial y caja**: órdenes de servicio, recibos correlativos con PDF/QR, pagos mixtos/QR, sesiones de caja, arqueo, vales y comprobantes. Facturación fiscal SIN queda latente con feature flags.
-- **Contabilidad**: plan de cuentas boliviano, partida doble, asientos manuales y automáticos desde recibos/caja/inventario/CxC/CxP, períodos con cierre/reapertura, cierre de gestión anual con asiento de cierre y reapertura auditada, libros y estados financieros, CxC/CxP, bancos/conciliaciones, exportaciones PDF/XLSX (mayor, sumas y saldos, resultados, balance, libro diario, cierre de gestión, CxC/CxP).
-- **Inventario**: productos, lotes/vencimientos, movimientos transaccionales con asiento contable, proveedores por clínica, catálogos, alertas de stock/vencimiento, importación/exportación Excel.
-- **Notificaciones y sitio**: cola de correos con Resend, confirmación/recordatorio (1 h)/reprogramación/resultados listos, plantillas; sitio público con noticias, promociones, servicios, FAQ y reserva web pendiente de confirmación por recepción.
-- **Reportes**: dashboard, citas por fecha, productividad médica, financiero, clínico, laboratorio, imagenología, facturación.
+- **Contabilidad**: plan de cuentas boliviano, partida doble, asientos manuales y automáticos desde recibos/caja/inventario/CxC/CxP, períodos con cierre/reapertura, cierre de gestión anual con asiento de cierre y reapertura auditada, libros y estados financieros, CxC/CxP, bancos/conciliaciones, exportaciones PDF/XLSX (mayor, sumas y saldos, resultados, balance, libro diario, cierre de gestión, CxC/CxP, antigüedad de saldos, recibos y vales).
+- **Inventario**: productos, lotes/vencimientos, movimientos transaccionales con asiento contable (incluida apertura de stock inicial), órdenes de compra con recepción parcial/total y CxP automática, conteos físicos con ajuste, proveedores por clínica, catálogos, alertas de stock/vencimiento, importación/exportación Excel.
+- **Notificaciones y sitio**: cola de correos con Resend, confirmación/recordatorios (24 h y 1 h)/reprogramación/resultados listos, plantillas; buzón interno de consultas del formulario de contacto del sitio (`/contacts`, permisos `contacts:read/write`); sitio público con noticias, promociones, servicios, FAQ y reserva web pendiente de confirmación por recepción.
+- **Reportes**: dashboard, citas por fecha, productividad médica, financiero, clínico, laboratorio, imagenología y facturación, con exportación Excel.
 
 ## 4. Seguridad y multi-sede
 
@@ -43,7 +43,7 @@ ERP/HIS para el Policonsultorio UNIOR (Bolivia, moneda `BOB`/`Bs.`, `es-BO`, zon
 
 ## 5. Calidad y operación
 
-- Pruebas: 176 unitarias API, 49 E2E API (11 suites), 10 unitarias Web; lint API sin errores.
+- Pruebas: 177 unitarias API, 54 E2E API (13 suites), 10 unitarias Web; lint API sin errores.
 - Observabilidad: request ID, logs estructurados básicos, health con versión/uptime/DB, pantalla de auditoría y webhook de alertas de respaldo.
 - CI en GitHub Actions (`.github/workflows/ci.yml`).
 - Despliegue en Dokploy con Dockerfiles multi-stage; PostgreSQL 18 con volumen persistente, API aplica migraciones al arrancar; seed de producción estricto.
@@ -51,4 +51,4 @@ ERP/HIS para el Policonsultorio UNIOR (Bolivia, moneda `BOB`/`Bs.`, `es-BO`, zon
 
 ## 6. Riesgos y pendientes conocidos
 
-Ver `THREAT-MODEL.md` §9 y `README.md` (backlog): tokens en `localStorage` + plan HttpOnly, programación/verificación de respaldos en VPS, PITR opcional, observabilidad externa/Sentry, Playwright, imágenes reales del sitio, exportaciones adicionales y mejoras de inventario/notificaciones.
+Ver `THREAT-MODEL.md` §9 y `README.md` (backlog): tokens en `localStorage` + plan HttpOnly, programación/verificación de respaldos en VPS, PITR opcional, observabilidad externa/Sentry, Playwright, imágenes reales del sitio, WhatsApp/SMS, portal del paciente, telemedicina e integraciones clínicas.

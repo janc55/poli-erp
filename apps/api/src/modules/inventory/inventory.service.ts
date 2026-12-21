@@ -6,13 +6,19 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  DocumentSequenceType,
+  InventoryCountStatus,
   InventoryMovementType,
   Prisma,
   ProductCategory,
+  PurchaseOrderStatus,
+  ReceivablePayableStatus,
 } from '@poli-erp/database';
 import { PrismaService } from '../../shared/prisma/prisma.service';
 import { AuditService } from '../../shared/audit/audit.service';
+import { DocumentSequenceService } from '../../shared/sequences/document-sequence.service';
 import { AccountingPostingService } from '../accounting/posting.service';
+import { dateOnly } from '../accounting/accounting.utils';
 import {
   buildExcelWorkbook,
   excelDate,
@@ -35,6 +41,15 @@ import {
   CreateSupplierDto,
   UpdateProductDto,
 } from './dto/inventory.dto';
+import {
+  CreatePurchaseOrderDto,
+  PurchaseOrderQueryDto,
+  ReceivePurchaseOrderDto,
+} from './dto/purchase-orders.dto';
+import {
+  CreateInventoryCountDto,
+  UpdateInventoryCountDto,
+} from './dto/inventory-counts.dto';
 import { PaginationQueryDto } from '../../shared/dto/pagination.dto';
 
 const PRODUCT_CATEGORY_LABELS: Record<ProductCategory, string> = {
@@ -95,6 +110,22 @@ function parseImportMoney(value: string, label: string): number {
   return parsed;
 }
 
+const purchaseOrderInclude = {
+  supplier: { select: { id: true, name: true, code: true } },
+  orderedBy: { select: { id: true, firstName: true, lastName: true } },
+  receivedBy: { select: { id: true, firstName: true, lastName: true } },
+  items: {
+    include: {
+      product: {
+        select: { id: true, code: true, name: true, unit: true, stock: true },
+      },
+    },
+  },
+  payable: {
+    select: { id: true, documentNumber: true, balance: true, status: true },
+  },
+} satisfies Prisma.PurchaseOrderInclude;
+
 @Injectable()
 export class InventoryService {
   private readonly logger = new Logger('Inventory');
@@ -103,6 +134,7 @@ export class InventoryService {
     private prisma: PrismaService,
     private audit: AuditService,
     private posting: AccountingPostingService,
+    private sequences: DocumentSequenceService,
   ) {}
 
   // ─── Products ─────────────────────────────────────────────
@@ -193,30 +225,50 @@ export class InventoryService {
       });
       if (!supplier) throw new NotFoundException('Proveedor no encontrado');
     }
-    let code = dto.code;
-    if (!code) {
-      const count = await this.prisma.product.count({ where: { clinicId } });
-      code = `P-${(count + 1).toString().padStart(5, '0')}`;
-    }
-    const product = await this.prisma.product.create({
-      data: {
-        clinicId,
-        code,
-        name: dto.name,
-        description: dto.description,
-        category: dto.category,
-        supplierId: dto.supplierId,
-        manufacturer: dto.manufacturer,
-        presentation: dto.presentation,
-        concentration: dto.concentration,
-        unit: dto.unit,
-        purchasePrice: dto.purchasePrice,
-        salePrice: dto.salePrice,
-        stock: dto.stock,
-        minStock: dto.minStock,
-        maxStock: dto.maxStock ?? 1000,
-        location: dto.location,
-      },
+    const product = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`product-code:${clinicId}`}), 0)`;
+      let code = dto.code;
+      if (!code) {
+        const existing = await tx.product.findMany({
+          where: { clinicId, code: { startsWith: 'P-' } },
+          select: { code: true },
+        });
+        let next = 1;
+        for (const row of existing) {
+          const match = /^P-(\d+)$/.exec(row.code);
+          if (match) next = Math.max(next, Number(match[1]) + 1);
+        }
+        code = `P-${next.toString().padStart(5, '0')}`;
+      }
+      const created = await tx.product.create({
+        data: {
+          clinicId,
+          code,
+          name: dto.name,
+          description: dto.description,
+          category: dto.category,
+          supplierId: dto.supplierId,
+          manufacturer: dto.manufacturer,
+          presentation: dto.presentation,
+          concentration: dto.concentration,
+          unit: dto.unit,
+          purchasePrice: dto.purchasePrice,
+          salePrice: dto.salePrice,
+          stock: 0,
+          minStock: dto.minStock,
+          maxStock: dto.maxStock ?? 1000,
+          location: dto.location,
+        },
+      });
+      if (dto.stock <= 0) return created;
+      const result = await this.applyMovement(tx, clinicId, userId, {
+        productId: created.id,
+        type: InventoryMovementType.OPENING,
+        quantity: dto.stock,
+        reason: 'Stock inicial',
+        reference: 'APERTURA',
+      });
+      return result.data.product;
     });
     await this.audit.log({
       userId,
@@ -355,6 +407,7 @@ export class InventoryService {
     switch (dto.type) {
       case InventoryMovementType.IN:
       case InventoryMovementType.RETURN:
+      case InventoryMovementType.OPENING:
         newStock += dto.quantity;
         if (batch) newBatchStock += dto.quantity;
         break;
@@ -484,6 +537,7 @@ export class InventoryService {
         eventCode = 'INVENTORY_PURCHASE';
         break;
       case InventoryMovementType.RETURN:
+      case InventoryMovementType.OPENING:
         eventCode = 'INVENTORY_ADJUSTMENT_GAIN';
         debitCode = inventoryCode;
         creditCode = '4.2.01.001';
@@ -583,6 +637,588 @@ export class InventoryService {
     return { success: true, data: supplier };
   }
 
+  // ─── Purchase orders ──────────────────────────────────────
+
+  async listPurchaseOrders(clinicId: string, query: PurchaseOrderQueryDto) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const skip = (page - 1) * limit;
+    const where: Prisma.PurchaseOrderWhereInput = {
+      clinicId,
+      ...(query.status && { status: query.status }),
+      ...(query.supplierId && { supplierId: query.supplierId }),
+    };
+    const [data, total] = await Promise.all([
+      this.prisma.purchaseOrder.findMany({
+        where,
+        skip,
+        take: limit,
+        include: purchaseOrderInclude,
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.purchaseOrder.count({ where }),
+    ]);
+    return {
+      success: true,
+      data,
+      meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    };
+  }
+
+  async findPurchaseOrder(clinicId: string, id: string) {
+    const order = await this.prisma.purchaseOrder.findFirst({
+      where: { id, clinicId },
+      include: purchaseOrderInclude,
+    });
+    if (!order) throw new NotFoundException('Orden de compra no encontrada');
+    return { success: true, data: order };
+  }
+
+  async createPurchaseOrder(
+    clinicId: string,
+    userId: string,
+    dto: CreatePurchaseOrderDto,
+  ) {
+    const supplier = await this.prisma.supplier.findFirst({
+      where: { id: dto.supplierId, clinicId, isActive: true },
+      select: { id: true },
+    });
+    if (!supplier) throw new NotFoundException('Proveedor no encontrado');
+
+    const productIds = dto.items.map((item) => item.productId);
+    if (new Set(productIds).size !== productIds.length) {
+      throw new BadRequestException(
+        'No se puede repetir el mismo producto en una orden de compra',
+      );
+    }
+    const products = await this.prisma.product.findMany({
+      where: { clinicId, id: { in: productIds } },
+      select: { id: true, isActive: true },
+    });
+    if (products.length !== productIds.length) {
+      throw new NotFoundException('Uno o más productos no pertenecen a la sede');
+    }
+    if (products.some((product) => !product.isActive)) {
+      throw new BadRequestException('Uno o más productos están inactivos');
+    }
+
+    const items = dto.items.map((item) => {
+      const subtotal = new Prisma.Decimal(item.unitCost)
+        .times(item.quantity)
+        .toDecimalPlaces(2);
+      return {
+        productId: item.productId,
+        quantity: item.quantity,
+        unitCost: new Prisma.Decimal(item.unitCost).toDecimalPlaces(2),
+        subtotal,
+      };
+    });
+    const total = items
+      .reduce((sum, item) => sum.plus(item.subtotal), new Prisma.Decimal(0))
+      .toDecimalPlaces(2);
+
+    const order = await this.prisma.$transaction(async (tx) => {
+      const orderNumber = await this.sequences.nextNumber(
+        tx,
+        clinicId,
+        DocumentSequenceType.PURCHASE_ORDER,
+        'OC',
+      );
+      return tx.purchaseOrder.create({
+        data: {
+          clinicId,
+          supplierId: dto.supplierId,
+          orderedById: userId,
+          orderNumber,
+          status: PurchaseOrderStatus.DRAFT,
+          expectedDate: dto.expectedDate ? dateOnly(dto.expectedDate) : null,
+          notes: dto.notes,
+          subtotal: total,
+          total,
+          items: { create: items },
+        },
+        include: purchaseOrderInclude,
+      });
+    });
+
+    await this.audit.log({
+      userId,
+      action: 'CREATE',
+      entity: 'PurchaseOrder',
+      entityId: order.id,
+      newData: order,
+    });
+    return { success: true, data: order };
+  }
+
+  async placePurchaseOrder(clinicId: string, userId: string, id: string) {
+    const order = await this.prisma.purchaseOrder.findFirst({
+      where: { id, clinicId },
+    });
+    if (!order) throw new NotFoundException('Orden de compra no encontrada');
+    if (order.status !== PurchaseOrderStatus.DRAFT) {
+      throw new BadRequestException('Solo se pueden emitir órdenes en borrador');
+    }
+    const updated = await this.prisma.purchaseOrder.update({
+      where: { id },
+      data: { status: PurchaseOrderStatus.ORDERED, orderedAt: new Date() },
+      include: purchaseOrderInclude,
+    });
+    await this.audit.log({
+      userId,
+      action: 'UPDATE',
+      entity: 'PurchaseOrder',
+      entityId: id,
+      oldData: { status: order.status },
+      newData: { status: updated.status, orderedAt: updated.orderedAt },
+    });
+    return { success: true, data: updated };
+  }
+
+  async receivePurchaseOrder(
+    clinicId: string,
+    userId: string,
+    id: string,
+    dto: ReceivePurchaseOrderDto,
+  ) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`purchase-order:${id}`}), 0)`;
+      const order = await tx.purchaseOrder.findFirst({
+        where: { id, clinicId },
+        include: { items: true },
+      });
+      if (!order) throw new NotFoundException('Orden de compra no encontrada');
+      if (
+        order.status !== PurchaseOrderStatus.ORDERED &&
+        order.status !== PurchaseOrderStatus.PARTIAL
+      ) {
+        throw new BadRequestException(
+          'Solo se pueden recepcionar órdenes emitidas o parciales',
+        );
+      }
+
+      let requested = dto.items;
+      if (requested && requested.length > 0) {
+        const seen = new Set<string>();
+        for (const line of requested) {
+          if (seen.has(line.itemId)) {
+            throw new BadRequestException(
+              'No se puede repetir la misma línea en la recepción',
+            );
+          }
+          seen.add(line.itemId);
+          const item = order.items.find((candidate) => candidate.id === line.itemId);
+          if (!item) {
+            throw new BadRequestException(
+              'Una línea no pertenece a la orden de compra',
+            );
+          }
+          const remaining = item.quantity - item.receivedQuantity;
+          if (line.quantity > remaining) {
+            throw new BadRequestException(
+              `La cantidad recibida supera lo pendiente (${remaining})`,
+            );
+          }
+        }
+      } else {
+        requested = order.items
+          .filter((item) => item.receivedQuantity < item.quantity)
+          .map((item) => ({
+            itemId: item.id,
+            quantity: item.quantity - item.receivedQuantity,
+          }));
+      }
+      if (!requested || requested.length === 0) {
+        throw new BadRequestException('La orden ya fue recibida por completo');
+      }
+
+      let receivedValue = new Prisma.Decimal(0);
+      for (const line of requested) {
+        const item = order.items.find((candidate) => candidate.id === line.itemId);
+        if (!item) continue;
+        await tx.product.update({
+          where: { id: item.productId },
+          data: { purchasePrice: item.unitCost },
+        });
+        await this.applyMovement(tx, clinicId, userId, {
+          productId: item.productId,
+          type: InventoryMovementType.IN,
+          quantity: line.quantity,
+          reason: `Recepción orden de compra ${order.orderNumber}`,
+          reference: order.orderNumber,
+        });
+        const receivedQuantity = item.receivedQuantity + line.quantity;
+        await tx.purchaseOrderItem.update({
+          where: { id: item.id },
+          data: { receivedQuantity },
+        });
+        item.receivedQuantity = receivedQuantity;
+        receivedValue = receivedValue.plus(
+          item.unitCost.times(line.quantity),
+        );
+      }
+      receivedValue = receivedValue.toDecimalPlaces(2);
+
+      const fullyReceived = order.items.every(
+        (item) => item.receivedQuantity >= item.quantity,
+      );
+      const updatedOrder = await tx.purchaseOrder.update({
+        where: { id },
+        data: {
+          status: fullyReceived
+            ? PurchaseOrderStatus.RECEIVED
+            : PurchaseOrderStatus.PARTIAL,
+          receivedById: userId,
+          ...(fullyReceived && { receivedAt: new Date() }),
+        },
+      });
+
+      const existingPayable = await tx.accountsPayable.findFirst({
+        where: { purchaseOrderId: order.id },
+      });
+      if (existingPayable) {
+        const originalAmount = existingPayable.originalAmount.plus(receivedValue);
+        const balance = existingPayable.balance.plus(receivedValue);
+        const paidAmount = existingPayable.paidAmount;
+        await tx.accountsPayable.update({
+          where: { id: existingPayable.id },
+          data: {
+            originalAmount,
+            balance,
+            status: balance.lte(0)
+              ? ReceivablePayableStatus.PAID
+              : paidAmount.gt(0)
+                ? ReceivablePayableStatus.PARTIAL
+                : ReceivablePayableStatus.OPEN,
+          },
+        });
+      } else {
+        const dueDate = order.expectedDate
+          ? order.expectedDate
+          : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+        await tx.accountsPayable.create({
+          data: {
+            clinicId,
+            supplierId: order.supplierId,
+            purchaseOrderId: order.id,
+            documentNumber: `OC-${order.orderNumber}`,
+            issueDate: dateOnly(new Date()),
+            dueDate: dateOnly(dueDate),
+            originalAmount: receivedValue,
+            paidAmount: new Prisma.Decimal(0),
+            balance: receivedValue,
+            status: ReceivablePayableStatus.OPEN,
+            notes: `Recepción orden de compra ${order.orderNumber}`,
+          },
+        });
+      }
+
+      await this.audit.log(
+        {
+          userId,
+          action: 'UPDATE',
+          entity: 'PurchaseOrder',
+          entityId: order.id,
+          oldData: { status: order.status },
+          newData: {
+            status: updatedOrder.status,
+            receivedValue,
+            items: requested,
+          },
+        },
+        tx,
+      );
+
+      return tx.purchaseOrder.findUniqueOrThrow({
+        where: { id },
+        include: purchaseOrderInclude,
+      });
+    });
+
+    return { success: true, data: updated };
+  }
+
+  async cancelPurchaseOrder(clinicId: string, userId: string, id: string) {
+    const order = await this.prisma.purchaseOrder.findFirst({
+      where: { id, clinicId },
+      include: { items: true },
+    });
+    if (!order) throw new NotFoundException('Orden de compra no encontrada');
+    if (
+      order.status !== PurchaseOrderStatus.DRAFT &&
+      order.status !== PurchaseOrderStatus.ORDERED
+    ) {
+      throw new BadRequestException('No se puede cancelar esta orden de compra');
+    }
+    if (order.items.some((item) => item.receivedQuantity > 0)) {
+      throw new BadRequestException(
+        'No se puede cancelar una orden con recepciones registradas',
+      );
+    }
+    const updated = await this.prisma.purchaseOrder.update({
+      where: { id },
+      data: { status: PurchaseOrderStatus.CANCELLED },
+      include: purchaseOrderInclude,
+    });
+    await this.audit.log({
+      userId,
+      action: 'UPDATE',
+      entity: 'PurchaseOrder',
+      entityId: id,
+      oldData: { status: order.status },
+      newData: { status: updated.status },
+    });
+    return { success: true, data: updated };
+  }
+
+  // ─── Physical inventory counts ────────────────────────────
+
+  async listInventoryCounts(clinicId: string, query: PaginationQueryDto) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const skip = (page - 1) * limit;
+    const where: Prisma.InventoryCountWhereInput = {
+      clinicId,
+      ...(query.status && { status: query.status as InventoryCountStatus }),
+    };
+    const [data, total] = await Promise.all([
+      this.prisma.inventoryCount.findMany({
+        where,
+        skip,
+        take: limit,
+        include: {
+          createdBy: { select: { id: true, firstName: true, lastName: true } },
+          appliedBy: { select: { id: true, firstName: true, lastName: true } },
+          _count: { select: { items: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.inventoryCount.count({ where }),
+    ]);
+    return {
+      success: true,
+      data,
+      meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    };
+  }
+
+  async findInventoryCount(clinicId: string, id: string) {
+    const count = await this.prisma.inventoryCount.findFirst({
+      where: { id, clinicId },
+      include: {
+        createdBy: { select: { id: true, firstName: true, lastName: true } },
+        appliedBy: { select: { id: true, firstName: true, lastName: true } },
+        items: {
+          include: {
+            product: {
+              select: {
+                id: true,
+                code: true,
+                name: true,
+                unit: true,
+                stock: true,
+                purchasePrice: true,
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!count) throw new NotFoundException('Conteo de inventario no encontrado');
+    count.items.sort((a, b) =>
+      a.product.name.localeCompare(b.product.name, 'es'),
+    );
+    return { success: true, data: count };
+  }
+
+  async createInventoryCount(
+    clinicId: string,
+    userId: string,
+    dto: CreateInventoryCountDto,
+  ) {
+    const productWhere: Prisma.ProductWhereInput = {
+      clinicId,
+      isActive: true,
+      ...(dto.productIds?.length && { id: { in: dto.productIds } }),
+    };
+    const products = await this.prisma.product.findMany({
+      where: productWhere,
+      select: { id: true, stock: true },
+      orderBy: { name: 'asc' },
+    });
+    if (products.length === 0) {
+      throw new BadRequestException(
+        'No hay productos activos para incluir en el conteo',
+      );
+    }
+    const count = await this.prisma.inventoryCount.create({
+      data: {
+        clinicId,
+        createdById: userId,
+        status: InventoryCountStatus.DRAFT,
+        notes: dto.notes,
+        items: {
+          create: products.map((product) => ({
+            productId: product.id,
+            expectedStock: product.stock,
+          })),
+        },
+      },
+      include: { items: true },
+    });
+    await this.audit.log({
+      userId,
+      action: 'CREATE',
+      entity: 'InventoryCount',
+      entityId: count.id,
+      newData: { notes: count.notes, items: count.items.length },
+    });
+    return { success: true, data: count };
+  }
+
+  async updateInventoryCount(
+    clinicId: string,
+    userId: string,
+    id: string,
+    dto: UpdateInventoryCountDto,
+  ) {
+    const count = await this.prisma.inventoryCount.findFirst({
+      where: { id, clinicId },
+      include: { items: true },
+    });
+    if (!count) throw new NotFoundException('Conteo de inventario no encontrado');
+    if (count.status !== InventoryCountStatus.DRAFT) {
+      throw new BadRequestException('Solo se pueden editar conteos en borrador');
+    }
+    const itemMap = new Map(count.items.map((item) => [item.id, item]));
+    for (const input of dto.items) {
+      const item = itemMap.get(input.itemId);
+      if (!item) {
+        throw new BadRequestException(
+          'Una línea no pertenece al conteo de inventario',
+        );
+      }
+    }
+    await this.prisma.$transaction(async (tx) => {
+      for (const input of dto.items) {
+        const item = itemMap.get(input.itemId)!;
+        await tx.inventoryCountItem.update({
+          where: { id: item.id },
+          data: {
+            countedStock: input.countedStock,
+            difference: input.countedStock - item.expectedStock,
+            ...(input.notes !== undefined && { notes: input.notes }),
+          },
+        });
+      }
+      if (dto.notes !== undefined) {
+        await tx.inventoryCount.update({
+          where: { id },
+          data: { notes: dto.notes },
+        });
+      }
+    });
+    await this.audit.log({
+      userId,
+      action: 'UPDATE',
+      entity: 'InventoryCount',
+      entityId: id,
+      oldData: { notes: count.notes },
+      newData: { notes: dto.notes ?? count.notes, updatedItems: dto.items.length },
+    });
+    return this.findInventoryCount(clinicId, id);
+  }
+
+  async applyInventoryCount(clinicId: string, userId: string, id: string) {
+    const adjusted = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`inventory-count:${id}`}), 0)`;
+      const count = await tx.inventoryCount.findFirst({
+        where: { id, clinicId },
+        include: { items: true },
+      });
+      if (!count) throw new NotFoundException('Conteo de inventario no encontrado');
+      if (count.status !== InventoryCountStatus.DRAFT) {
+        throw new BadRequestException('Solo se pueden aplicar conteos en borrador');
+      }
+      const countedItems = count.items.filter(
+        (item) => item.countedStock !== null,
+      );
+      if (countedItems.length === 0) {
+        throw new BadRequestException(
+          'Registra al menos una cantidad contada antes de aplicar',
+        );
+      }
+      let adjustments = 0;
+      for (const item of countedItems) {
+        const countedStock = item.countedStock as number;
+        const difference = countedStock - item.expectedStock;
+        await tx.inventoryCountItem.update({
+          where: { id: item.id },
+          data: { difference },
+        });
+        if (difference === 0) continue;
+        await this.applyMovement(tx, clinicId, userId, {
+          productId: item.productId,
+          type: InventoryMovementType.ADJUSTMENT,
+          quantity: countedStock,
+          reason: `Conteo físico ${count.id.slice(0, 8).toUpperCase()}`,
+          reference: `CON-${count.id.slice(0, 8).toUpperCase()}`,
+        });
+        adjustments += 1;
+      }
+      await tx.inventoryCount.update({
+        where: { id },
+        data: {
+          status: InventoryCountStatus.APPLIED,
+          appliedById: userId,
+          appliedAt: new Date(),
+          ...(count.notes !== null && { notes: count.notes }),
+        },
+      });
+      await this.audit.log(
+        {
+          userId,
+          action: 'UPDATE',
+          entity: 'InventoryCount',
+          entityId: id,
+          oldData: { status: count.status },
+          newData: {
+            status: InventoryCountStatus.APPLIED,
+            countedItems: countedItems.length,
+            adjustments,
+          },
+        },
+        tx,
+      );
+      return { countedItems: countedItems.length, adjustments };
+    });
+    const result = await this.findInventoryCount(clinicId, id);
+    return { ...result, message: `Conteo aplicado (${adjusted.adjustments} ajustes)` };
+  }
+
+  async cancelInventoryCount(clinicId: string, userId: string, id: string) {
+    const count = await this.prisma.inventoryCount.findFirst({
+      where: { id, clinicId },
+    });
+    if (!count) throw new NotFoundException('Conteo de inventario no encontrado');
+    if (count.status !== InventoryCountStatus.DRAFT) {
+      throw new BadRequestException('Solo se pueden cancelar conteos en borrador');
+    }
+    const updated = await this.prisma.inventoryCount.update({
+      where: { id },
+      data: { status: InventoryCountStatus.CANCELLED },
+    });
+    await this.audit.log({
+      userId,
+      action: 'UPDATE',
+      entity: 'InventoryCount',
+      entityId: id,
+      oldData: { status: count.status },
+      newData: { status: updated.status },
+    });
+    return { success: true, data: updated };
+  }
+
   // Importación y exportación de inventario
 
   async inventoryProductImportTemplate(): Promise<Buffer> {
@@ -632,7 +1268,7 @@ export class InventoryService {
         'Categorías válidas: Medicamento genérico, Medicamento de marca, Medicamento controlado, Insumo médico, Equipo médico, Material de oficina.',
         'Si indicas Código y el producto existe, se actualizan sus datos básicos sin sobrescribir el stock actual.',
         'Si no indicas Código, el producto se busca por Nombre; si no existe se crea y se genera un código automático.',
-        'Stock inicial solo se aplica al crear un producto nuevo. Para productos existentes usa Movimientos de inventario.',
+        'Stock inicial solo se aplica al crear un producto nuevo y se registra como movimiento de apertura. Para productos existentes usa Movimientos de inventario.',
         'Precio compra, Precio venta, Stock inicial, Stock mínimo y Stock máximo por defecto son 0 (Stock máximo 1000).',
         'Código proveedor debe existir en el catálogo de proveedores; si lo dejas vacío no se asigna proveedor.',
         'Activo acepta Sí o No; por defecto Sí. Usa el formato .xlsx sin cambiar los nombres de las columnas.',
@@ -834,26 +1470,37 @@ export class InventoryService {
               generatedSequence += 1;
             } while (byCode.has(code.toLowerCase()));
           }
-          const saved = await this.prisma.product.create({
-            data: {
-              clinicId,
-              code,
-              name,
-              description,
-              category,
-              supplierId,
-              manufacturer,
-              presentation,
-              concentration,
-              unit,
-              purchasePrice,
-              salePrice,
-              stock,
-              minStock,
-              maxStock,
-              location,
-              isActive: active ?? true,
-            },
+          const saved = await this.prisma.$transaction(async (tx) => {
+            const createdProduct = await tx.product.create({
+              data: {
+                clinicId,
+                code,
+                name,
+                description,
+                category,
+                supplierId,
+                manufacturer,
+                presentation,
+                concentration,
+                unit,
+                purchasePrice,
+                salePrice,
+                stock: 0,
+                minStock,
+                maxStock,
+                location,
+                isActive: active ?? true,
+              },
+            });
+            if (stock <= 0) return createdProduct;
+            const result = await this.applyMovement(tx, clinicId, actorId, {
+              productId: createdProduct.id,
+              type: InventoryMovementType.OPENING,
+              quantity: stock,
+              reason: 'Stock inicial (importación)',
+              reference: 'APERTURA',
+            });
+            return result.data.product;
           });
           created += 1;
           byCode.set(saved.code.trim().toLowerCase(), {

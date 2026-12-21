@@ -67,7 +67,11 @@ export function downloadAccountingReport(
     | 'journal-book'
     | 'closing-summary'
     | 'receivables'
-    | 'payables',
+    | 'payables'
+    | 'receivables-aging'
+    | 'payables-aging'
+    | 'receipts'
+    | 'cash-vouchers',
   format: 'pdf' | 'xlsx',
   params: Record<string, string | undefined>,
 ) {

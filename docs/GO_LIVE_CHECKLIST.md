@@ -28,9 +28,10 @@ Completar en el VPS/Dokploy y adjuntar evidencia (captura, comando o fecha/hora)
 - [ ] Dominio `policonsultorio.unior.edu.bo` verificado en Resend (SPF/DKIM).
 - [ ] `RESEND_API_KEY` y `RESEND_FROM_EMAIL` configurados; `NOTIFICATIONS_DRY_RUN=false`.
 - [ ] Correo de confirmación recibido al crear una cita.
-- [ ] Recordatorio de 1 hora programado y correo de reprogramación recibido.
+- [ ] Recordatorios de 24 horas y 1 hora programados y correo de reprogramación recibido.
 - [ ] Botón de WhatsApp abre `wa.me` con el mensaje y el teléfono correctos.
 - [ ] Log de notificaciones visible en `/notifications`.
+- [ ] Formulario `/contacto` del sitio guarda la consulta y aparece en `/contacts`.
 - [ ] `/api/health` → `200` con `database: "up"`.
 
 ## 3. Web

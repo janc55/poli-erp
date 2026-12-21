@@ -65,6 +65,20 @@ describe('NotificationsService', () => {
     expect(dedupeKeys.some((key: string) => key.includes(':reminder:'))).toBe(true);
   });
 
+  it('programa recordatorios de 24 horas y 1 hora para una cita lejana', async () => {
+    const date = new Date(Date.now() + 48 * 60 * 60 * 1000);
+    mockPrisma.appointment.findFirst.mockResolvedValue(buildAppointment(date));
+
+    await service.onAppointmentCreated('appointment-1');
+
+    expect(mockPrisma.notificationMessage.create).toHaveBeenCalledTimes(3);
+    const keys = mockPrisma.notificationMessage.create.mock.calls.map(
+      (call) => call[0].data.dedupeKey,
+    );
+    expect(keys.some((key: string) => key.includes(':reminder:24h:'))).toBe(true);
+    expect(keys.some((key: string) => key.includes(':reminder:1h:'))).toBe(true);
+  });
+
   it('envía solo solicitud recibida para una reserva web pendiente', async () => {
     const date = new Date(Date.now() + 2 * 60 * 60 * 1000);
     mockPrisma.appointment.findFirst.mockResolvedValue({

@@ -96,6 +96,7 @@ Usuarios demo locales (`pnpm db:seed`, nunca en producción): `admin@unior.local
 - [Correos transaccionales](docs/EMAILS.md)
 - [Observabilidad, auditoría y alertas](docs/OBSERVABILITY.md)
 - [Inventario](docs/INVENTORY.md)
+- [Buzón de contactos del sitio](docs/CONTACTS.md)
 - [Importación de catálogos Excel](docs/CATALOG_IMPORT.md)
 - [Imagenología](docs/IMAGING.md)
 - [Roles](docs/ROLES.md)
@@ -107,7 +108,7 @@ Usuarios demo locales (`pnpm db:seed`, nunca en producción): `admin@unior.local
 
 - Migración de sesión a cookies `HttpOnly` + BFF (plan en `docs/SECURITY_HARDENING.md`).
 - Configurar en el VPS/Dokploy: cron de `backup-all.sh`, bucket externo con versionado/lifecycle, `BACKUP_ALERT_WEBHOOK_URL`, `verify-restore.sh` semanal y clave de cifrado fuera del servidor; evaluar PITR.
-- Inventario: movimientos de apertura para stock inicial, órdenes de compra y conteos.
-- Más exportaciones operativas (recibos, caja, conciliación bancaria, reportes de citas).
-- Recordatorio 24 h, WhatsApp/SMS y buzón interno de contactos del sitio.
+- Inventario: movimientos de apertura, órdenes de compra y conteos físicos.
+- Exportaciones operativas y contables: recibos, vales de caja, antigüedad CxC/CxP y reportes de citas/productividad/financiero/clínico/lab/imagenología/facturación.
+- WhatsApp/SMS reales, portal del paciente, telemedicina e integraciones clínicas.
 - Pruebas E2E de navegador (Playwright) y observabilidad externa (Sentry/métricas/alertas).

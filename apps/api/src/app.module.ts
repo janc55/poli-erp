@@ -36,6 +36,7 @@ import { ServiceOrdersModule } from './modules/service-orders/service-orders.mod
 import { ReceiptsModule } from './modules/receipts/receipts.module';
 import { AccountingModule } from './modules/accounting/accounting.module';
 import { AuditLogModule } from './modules/audit/audit-log.module';
+import { ContactsModule } from './modules/contacts/contacts.module';
 import { HealthController } from './shared/health/health.controller';
 import { GlobalExceptionFilter } from './shared/filters/global-exception.filter';
 import { LoggingInterceptor } from './shared/interceptors/logging.interceptor';
@@ -96,6 +97,7 @@ import {
     InventoryModule,
     ReportsModule,
     SiteContentModule,
+    ContactsModule,
     PublicBookingModule,
   ],
   controllers: [HealthController],

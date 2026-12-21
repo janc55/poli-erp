@@ -127,6 +127,9 @@ describe('Exports, inventory import/export and fiscal closing E2E', () => {
     });
     if (staleProducts.length > 0) {
       const ids = staleProducts.map((product) => product.id);
+      await prisma.inventoryMovement.deleteMany({
+        where: { productId: { in: ids } },
+      });
       await prisma.audit.deleteMany({ where: { entityId: { in: ids } } });
       await prisma.product.deleteMany({ where: { id: { in: ids } } });
     }
@@ -148,6 +151,9 @@ describe('Exports, inventory import/export and fiscal closing E2E', () => {
     if (prisma) {
       const ids = [...createdProductIds, ...createdSupplierIds];
       if (ids.length > 0) {
+        await prisma.inventoryMovement.deleteMany({
+          where: { productId: { in: createdProductIds } },
+        });
         await prisma.audit.deleteMany({ where: { entityId: { in: ids } } });
         await prisma.product.deleteMany({
           where: { id: { in: createdProductIds } },

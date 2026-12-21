@@ -1,8 +1,8 @@
 import {
   IsEnum,
   IsInt,
+  IsNumber,
   IsOptional,
-  IsPositive,
   IsString,
   Min,
 } from 'class-validator';
@@ -53,11 +53,13 @@ export class CreateProductDto {
   unit!: string;
 
   @ApiProperty()
-  @IsPositive()
+  @IsNumber()
+  @Min(0)
   purchasePrice!: number;
 
   @ApiProperty()
-  @IsPositive()
+  @IsNumber()
+  @Min(0)
   salePrice!: number;
 
   @ApiProperty({ default: 0 })
@@ -94,12 +96,14 @@ export class UpdateProductDto {
 
   @ApiPropertyOptional()
   @IsOptional()
-  @IsPositive()
+  @IsNumber()
+  @Min(0)
   purchasePrice?: number;
 
   @ApiPropertyOptional()
   @IsOptional()
-  @IsPositive()
+  @IsNumber()
+  @Min(0)
   salePrice?: number;
 
   @ApiPropertyOptional()
@@ -153,9 +157,9 @@ export class CreateMovementDto {
   @IsString()
   batchId?: string;
 
-  @ApiProperty({ enum: ['IN', 'OUT', 'ADJUSTMENT', 'TRANSFER', 'RETURN'] })
+  @ApiProperty({ enum: ['IN', 'OUT', 'ADJUSTMENT', 'TRANSFER', 'RETURN', 'OPENING'] })
   @IsEnum(InventoryMovementType)
-  type!: 'IN' | 'OUT' | 'ADJUSTMENT' | 'TRANSFER' | 'RETURN';
+  type!: 'IN' | 'OUT' | 'ADJUSTMENT' | 'TRANSFER' | 'RETURN' | 'OPENING';
 
   @ApiProperty()
   @IsInt()

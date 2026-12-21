@@ -3,16 +3,20 @@
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  ClipboardList,
   Download,
   Eye,
   Package,
   Plus,
   Search,
+  ShoppingCart,
   Truck,
   X,
 } from 'lucide-react';
 import { api } from '@/lib/api/client';
 import { CatalogExcelImport } from '@/components/admin/catalog-excel-import';
+import { PurchaseOrdersTab } from '@/components/inventory/purchase-orders-tab';
+import { InventoryCountsTab } from '@/components/inventory/inventory-counts-tab';
 import { formatCurrency, formatDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
@@ -70,7 +74,23 @@ interface Supplier {
   active?: boolean;
 }
 
-const MOVEMENT_TYPES = ['IN', 'OUT', 'ADJUSTMENT', 'TRANSFER', 'RETURN'] as const;
+const MOVEMENT_TYPES = [
+  'IN',
+  'OUT',
+  'ADJUSTMENT',
+  'TRANSFER',
+  'RETURN',
+  'OPENING',
+] as const;
+
+const PRODUCT_CATEGORY_OPTIONS = [
+  { value: 'MEDICATION_GENERIC', label: 'Medicamento genérico' },
+  { value: 'MEDICATION_BRAND', label: 'Medicamento de marca' },
+  { value: 'MEDICATION_CONTROLLED', label: 'Medicamento controlado' },
+  { value: 'MEDICAL_SUPPLY', label: 'Insumo médico' },
+  { value: 'EQUIPMENT', label: 'Equipo médico' },
+  { value: 'OFFICE_SUPPLY', label: 'Material de oficina' },
+] as const;
 
 function num(v: number | string | null | undefined): number {
   if (v === null || v === undefined) return 0;
@@ -121,7 +141,9 @@ function Modal({
 }
 
 export default function InventoryPage() {
-  const [tab, setTab] = useState<'products' | 'low' | 'expiring' | 'suppliers'>('products');
+  const [tab, setTab] = useState<
+    'products' | 'low' | 'expiring' | 'suppliers' | 'purchase-orders' | 'counts'
+  >('products');
 
   return (
     <div className="space-y-6">
@@ -149,6 +171,8 @@ export default function InventoryPage() {
             { k: 'low', l: 'Stock bajo', icon: AlertTriangle },
             { k: 'expiring', l: 'Por vencer', icon: AlertTriangle },
             { k: 'suppliers', l: 'Proveedores', icon: Truck },
+            { k: 'purchase-orders', l: 'Órdenes de compra', icon: ShoppingCart },
+            { k: 'counts', l: 'Conteos', icon: ClipboardList },
           ] as const
         ).map(({ k, l, icon: Icon }) => (
           <button
@@ -171,6 +195,8 @@ export default function InventoryPage() {
       {tab === 'low' && <LowStockTab />}
       {tab === 'expiring' && <ExpiringTab />}
       {tab === 'suppliers' && <SuppliersTab />}
+      {tab === 'purchase-orders' && <PurchaseOrdersTab />}
+      {tab === 'counts' && <InventoryCountsTab />}
 
       <GlobalMovementButton />
     </div>
@@ -528,7 +554,7 @@ function NewProductModal({
 }) {
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
-  const [category, setCategory] = useState('');
+  const [category, setCategory] = useState('MEDICAL_SUPPLY');
   const [unit, setUnit] = useState('unidad');
   const [stock, setStock] = useState('0');
   const [minStock, setMinStock] = useState('0');
@@ -542,7 +568,7 @@ function NewProductModal({
     if (!open) {
       setCode('');
       setName('');
-      setCategory('');
+      setCategory('MEDICAL_SUPPLY');
       setUnit('unidad');
       setStock('0');
       setMinStock('0');
@@ -567,12 +593,12 @@ function NewProductModal({
       await api.inventory.createProduct({
         code: code || undefined,
         name,
-        category: category || undefined,
+        category,
         unit,
         stock: parseInt(stock, 10) || 0,
         minStock: parseInt(minStock, 10) || 0,
         salePrice: parseFloat(salePrice) || 0,
-        cost: parseFloat(cost) || 0,
+        purchasePrice: parseFloat(cost) || 0,
         location: location || undefined,
       });
       onCreated();
@@ -603,11 +629,17 @@ function NewProductModal({
         </div>
         <div>
           <label className="mb-1 block text-sm font-medium text-slate-700">Categoría</label>
-          <input
+          <select
             value={category}
             onChange={(e) => setCategory(e.target.value)}
             className={inputClass}
-          />
+          >
+            {PRODUCT_CATEGORY_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
         </div>
         <div>
           <label className="mb-1 block text-sm font-medium text-slate-700">Unidad</label>
@@ -1187,6 +1219,7 @@ function GlobalMovementButton() {
               <option value="ADJUSTMENT">Ajuste</option>
               <option value="TRANSFER">Transferencia</option>
               <option value="RETURN">Devolución</option>
+              <option value="OPENING">Apertura</option>
             </select>
           </div>
           <div>

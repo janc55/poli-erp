@@ -17,7 +17,7 @@ Los correos del sistema se generan en `apps/api/src/shared/mail/email-layout.ts`
 | --- | --- | --- |
 | Confirmación de cita | `NotificationsService.buildConfirmation` | Detalle de fecha, hora, médico, especialidad, consultorio, lugar y código; CTA de WhatsApp. |
 | Solicitud web recibida | `NotificationsService.buildBookingRequest` | Aviso destacado de que está pendiente de confirmación por recepción. |
-| Recordatorio de cita | `NotificationsService.buildReminder` | Se envía 1 hora antes. |
+| Recordatorio de cita | `NotificationsService.buildReminder` | Se envía 24 horas y 1 hora antes (`REMINDER_24H_MINUTES` / `REMINDER_1H_MINUTES`). |
 | Cita reprogramada | `NotificationsService.buildRescheduled` | Incluye nueva fecha/hora. |
 | Resultados de laboratorio listos | `buildLabReadyEmail` | Enlace al sistema; no incluye valores clínicos. |
 | Informe de imagenología listo | `buildImagingReadyEmail` | Enlace al sistema; no incluye hallazgos clínicos. |

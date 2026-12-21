@@ -1,7 +1,10 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Controller, Get, Query, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { Role } from '@poli-erp/database';
 import { ReportsService } from './reports.service';
+import { ReportsExportService } from './reports-export.service';
+import { ExportOperationalReportDto } from './dto/reports-export.dto';
 import { CurrentUser, AuthUser } from '../../shared/decorators/current-user.decorator';
 import { RequirePermissions, Roles } from '../../shared/decorators/auth.decorators';
 
@@ -9,7 +12,10 @@ import { RequirePermissions, Roles } from '../../shared/decorators/auth.decorato
 @ApiBearerAuth()
 @Controller('reports')
 export class ReportsController {
-  constructor(private service: ReportsService) {}
+  constructor(
+    private service: ReportsService,
+    private exporter: ReportsExportService,
+  ) {}
 
   @Get('dashboard')
   @Roles(
@@ -134,5 +140,30 @@ export class ReportsController {
       start: start ? new Date(start) : undefined,
       end: end ? new Date(end) : undefined,
     });
+  }
+
+  @Get('export')
+  @Roles(
+    Role.SUPER_ADMIN,
+    Role.ADMIN,
+    Role.ACCOUNTING,
+    Role.DOCTOR,
+    Role.LAB,
+    Role.IMAGING,
+  )
+  @RequirePermissions('reports:read')
+  async export(
+    @CurrentUser() user: AuthUser,
+    @Query() query: ExportOperationalReportDto,
+    @Res() res: Response,
+  ): Promise<void> {
+    const result = await this.exporter.export(user.clinicId, query, user);
+    res.set({
+      'Content-Type': result.contentType,
+      'Content-Disposition': `attachment; filename="${result.filename}"`,
+      'Content-Length': String(result.buffer.length),
+      'Cache-Control': 'no-store',
+    });
+    res.send(result.buffer);
   }
 }

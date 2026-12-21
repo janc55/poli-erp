@@ -5,6 +5,7 @@ import {
   Ban,
   Eye,
   FileDown,
+  FileSpreadsheet,
   Loader2,
   Plus,
   Printer,
@@ -12,6 +13,7 @@ import {
   Search,
 } from 'lucide-react';
 import { api, downloadFile } from '@/lib/api/client';
+import { downloadAccountingReport } from '@/components/accounting/shared';
 import {
   formatCurrency,
   formatDate,
@@ -114,9 +116,21 @@ export default function ReceiptsPage() {
             Emisión, impresión A4/80 mm y anulación con trazabilidad.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button variant="secondary" onClick={() => void load()}>
             <RefreshCw className="h-4 w-4" /> Actualizar
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() =>
+              void downloadAccountingReport(
+                'receipts',
+                'xlsx',
+                status ? { status } : {},
+              )
+            }
+          >
+            <FileSpreadsheet className="h-4 w-4" /> Exportar Excel
           </Button>
           <Button onClick={() => setCreateOpen(true)}>
             <Plus className="h-4 w-4" /> Nuevo recibo

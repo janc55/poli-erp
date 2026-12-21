@@ -15,6 +15,10 @@ export const REPORT_TYPES = [
   'closing-summary',
   'receivables',
   'payables',
+  'receivables-aging',
+  'payables-aging',
+  'receipts',
+  'cash-vouchers',
 ] as const;
 
 export type ReportType = (typeof REPORT_TYPES)[number];
@@ -87,4 +91,9 @@ export class ExportReportQueryDto extends ReportRangeDto {
   @IsOptional()
   @IsString()
   month?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  status?: string;
 }

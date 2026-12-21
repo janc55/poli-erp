@@ -110,6 +110,9 @@ const ENTITY_LABELS: Record<string, string> = {
   ConsultationRoom: 'Consultorio',
   NewsArticle: 'Noticia',
   Promotion: 'Promoción',
+  ContactMessage: 'Contacto del sitio',
+  PurchaseOrder: 'Orden de compra',
+  InventoryCount: 'Conteo de inventario',
 };
 
 const EMPTY_FILTERS = {

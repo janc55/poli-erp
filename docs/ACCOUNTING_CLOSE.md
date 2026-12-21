@@ -16,6 +16,10 @@ Desde **Contabilidad** se puede exportar a PDF y Excel:
   de cierre. Botones PDF/Excel en Resumen y períodos.
 - **Cuentas por Cobrar** y **Cuentas por Pagar** (`receivables`, `payables`) en
   Excel desde la pestaña CxC / CxP / Bancos.
+- **Antigüedad de saldos** (`receivables-aging`, `payables-aging`) en Excel con
+  tramos por vencer, 1-30, 31-60, 61-90 y >90 días.
+- **Recibos de Caja** (`receipts`) y **Vales de Caja** (`cash-vouchers`) en Excel,
+  con filtro de estado/fechas y botones desde Recibos y Caja respectivamente.
 
 El formato PDF usa el servicio pdfkit existente; el Excel se genera con `exceljs`.
 Todas las exportaciones requieren el permiso `accounting:export` (el endpoint de

@@ -43,12 +43,17 @@ pnpm --filter @poli-erp/database exec prisma migrate status
 psql "$DATABASE_URL" -c "SELECT COUNT(*) FROM clinics;"
 ```
 
+Cada nuevo contacto enviado desde `/contacto` queda en el buzón interno del ERP
+(`/contacts`, permisos `contacts:read`/`contacts:write`) con estados Nuevo, Leído,
+Atendido y Archivado, notas internas y enlaces para llamar o responder por
+WhatsApp/correo. Ver [`docs/CONTACTS.md`](./CONTACTS.md).
+
 ## 3. Notificaciones por correo
 
 Plantillas y marca: [`docs/EMAILS.md`](./EMAILS.md). Observabilidad y alertas: [`docs/OBSERVABILITY.md`](./OBSERVABILITY.md).
 
 - La cola de correos vive en la tabla `notification_messages` y se procesa cada 30 segundos.
-- Confirmación: al crear la cita; recordatorio: 1 hora antes; reprogramación: al cambiar la fecha.
+- Confirmación: al crear la cita; recordatorios: 24 horas y 1 hora antes; reprogramación: al cambiar la fecha.
 - Revisar `/notifications` para ver pendientes, enviados y fallidos.
 - Reintentar fallidos desde la misma pantalla o desde el detalle de la cita.
 - Los logs se eliminan a los 90 días (`NOTIFICATIONS_RETENTION_DAYS`).

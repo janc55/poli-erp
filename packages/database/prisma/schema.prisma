@@ -109,6 +109,28 @@ enum InventoryMovementType {
   ADJUSTMENT
   TRANSFER
   RETURN
+  OPENING
+}
+
+enum InventoryCountStatus {
+  DRAFT
+  APPLIED
+  CANCELLED
+}
+
+enum PurchaseOrderStatus {
+  DRAFT
+  ORDERED
+  PARTIAL
+  RECEIVED
+  CANCELLED
+}
+
+enum ContactMessageStatus {
+  NEW
+  READ
+  ATTENDED
+  ARCHIVED
 }
 
 enum DocumentType {
@@ -255,6 +277,7 @@ enum DocumentSequenceType {
   JOURNAL_TRANSFER
   LAB_ORDER
   IMAGING_ORDER
+  PURCHASE_ORDER
 }
 
 enum AccountType {
@@ -384,6 +407,9 @@ model Clinic {
   newsArticles        NewsArticle[]
   promotions          Promotion[]
   suppliers           Supplier[]
+  inventoryCounts     InventoryCount[]
+  purchaseOrders      PurchaseOrder[]
+  contactMessages     ContactMessage[]
 
   @@map("clinics")
 }
@@ -473,6 +499,11 @@ model User {
   journalEntriesPosted  JournalEntry[]         @relation("JournalPoster")
   bankReconciliations   BankReconciliation[]
   accountsPayableDoctor AccountsPayable[]      @relation("DoctorPayables")
+  inventoryCountsCreated InventoryCount[]      @relation("InventoryCountCreator")
+  inventoryCountsApplied InventoryCount[]      @relation("InventoryCountApplier")
+  purchaseOrdersCreated  PurchaseOrder[]        @relation("PurchaseOrderCreator")
+  purchaseOrdersReceived PurchaseOrder[]        @relation("PurchaseOrderReceiver")
+  contactMessagesHandled ContactMessage[]       @relation("ContactMessageHandler")
 
   @@index([clinicId, role])
   @@index([clinicId, isActive])
@@ -1662,6 +1693,7 @@ model Supplier {
   clinic Clinic @relation(fields: [clinicId], references: [id])
 
   products Product[]
+  purchaseOrders PurchaseOrder[]
 
   accountsPayable AccountsPayable[]
 
@@ -1696,6 +1728,8 @@ model Product {
   supplier          Supplier?           @relation(fields: [supplierId], references: [id])
   batches           ProductBatch[]
   movements         InventoryMovement[]
+  inventoryCountItems InventoryCountItem[]
+  purchaseOrderItems PurchaseOrderItem[]
   prescriptionItems PrescriptionItem[]
   serviceOrderItems     ServiceOrderItem[]
   labExamSupplies       LabExamSupply[]
@@ -1721,6 +1755,88 @@ model ProductBatch {
   @@map("product_batches")
 }
 
+model InventoryCount {
+  id          String                @id @default(uuid())
+  clinicId    String
+  createdById String
+  appliedById String?
+  status      InventoryCountStatus  @default(DRAFT)
+  notes       String?
+  createdAt   DateTime              @default(now())
+  appliedAt   DateTime?
+
+  clinic    Clinic               @relation(fields: [clinicId], references: [id])
+  createdBy User                 @relation("InventoryCountCreator", fields: [createdById], references: [id])
+  appliedBy User?                @relation("InventoryCountApplier", fields: [appliedById], references: [id])
+  items     InventoryCountItem[]
+
+  @@index([clinicId, status, createdAt])
+  @@map("inventory_counts")
+}
+
+model InventoryCountItem {
+  id            String  @id @default(uuid())
+  countId       String
+  productId     String
+  expectedStock Int
+  countedStock  Int?
+  difference    Int?
+  notes         String?
+
+  count   InventoryCount @relation(fields: [countId], references: [id], onDelete: Cascade)
+  product Product        @relation(fields: [productId], references: [id])
+
+  @@unique([countId, productId])
+  @@index([productId])
+  @@map("inventory_count_items")
+}
+
+model PurchaseOrder {
+  id           String              @id @default(uuid())
+  clinicId     String
+  supplierId   String
+  orderedById  String
+  receivedById String?
+  orderNumber  String
+  status       PurchaseOrderStatus @default(DRAFT)
+  expectedDate DateTime?           @db.Date
+  notes        String?
+  subtotal     Decimal             @default(0) @db.Decimal(12, 2)
+  total        Decimal             @default(0) @db.Decimal(12, 2)
+  orderedAt    DateTime?
+  receivedAt   DateTime?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  clinic     Clinic              @relation(fields: [clinicId], references: [id])
+  supplier   Supplier            @relation(fields: [supplierId], references: [id])
+  orderedBy  User                @relation("PurchaseOrderCreator", fields: [orderedById], references: [id])
+  receivedBy User?               @relation("PurchaseOrderReceiver", fields: [receivedById], references: [id])
+  items      PurchaseOrderItem[]
+  payable    AccountsPayable?
+
+  @@unique([clinicId, orderNumber])
+  @@index([clinicId, status, createdAt])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderItem {
+  id               String  @id @default(uuid())
+  orderId          String
+  productId        String
+  quantity         Int
+  receivedQuantity Int     @default(0)
+  unitCost         Decimal @db.Decimal(10, 2)
+  subtotal         Decimal @db.Decimal(12, 2)
+
+  order   PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product       @relation(fields: [productId], references: [id])
+
+  @@unique([orderId, productId])
+  @@index([productId])
+  @@map("purchase_order_items")
+}
+
 model InventoryMovement {
   id        String                @id @default(uuid())
   productId String
@@ -1738,6 +1854,29 @@ model InventoryMovement {
 
   @@index([productId, createdAt])
   @@map("inventory_movements")
+}
+
+model ContactMessage {
+  id          String               @id @default(uuid())
+  clinicId    String
+  name        String
+  phone       String
+  email       String?
+  service     String
+  message     String?              @db.Text
+  status      ContactMessageStatus @default(NEW)
+  notes       String?              @db.Text
+  readAt      DateTime?
+  attendedAt  DateTime?
+  handledById String?
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  clinic    Clinic @relation(fields: [clinicId], references: [id])
+  handledBy User?  @relation("ContactMessageHandler", fields: [handledById], references: [id])
+
+  @@index([clinicId, status, createdAt])
+  @@map("contact_messages")
 }
 
 // ─── Documentos y Auditoría ──────────────────────────────────────────────────
@@ -1998,11 +2137,12 @@ model AccountsReceivable {
 }
 
 model AccountsPayable {
-  id             String                  @id @default(uuid())
-  clinicId       String
-  supplierId     String?
-  doctorId       String?
-  documentNumber String
+  id              String                  @id @default(uuid())
+  clinicId        String
+  supplierId      String?
+  doctorId        String?
+  purchaseOrderId String?                 @unique
+  documentNumber  String
   issueDate      DateTime                @db.Date
   dueDate        DateTime                @db.Date
   originalAmount Decimal                 @db.Decimal(12, 2)
@@ -2013,9 +2153,10 @@ model AccountsPayable {
   createdAt      DateTime                @default(now())
   updatedAt      DateTime                @updatedAt
 
-  clinic   Clinic    @relation(fields: [clinicId], references: [id])
-  supplier Supplier? @relation(fields: [supplierId], references: [id])
-  doctor   User?     @relation("DoctorPayables", fields: [doctorId], references: [id])
+  clinic        Clinic         @relation(fields: [clinicId], references: [id])
+  supplier      Supplier?      @relation(fields: [supplierId], references: [id])
+  doctor        User?          @relation("DoctorPayables", fields: [doctorId], references: [id])
+  purchaseOrder PurchaseOrder? @relation(fields: [purchaseOrderId], references: [id])
 
   @@index([clinicId, status, dueDate])
   @@map("accounts_payable")

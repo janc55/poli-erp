@@ -43,5 +43,6 @@ pnpm audit --prod --audit-level=high
 ## Notas
 
 - El CI usa una base PostgreSQL efímera del job; no toca datos locales ni de producción.
+- Las pruebas con horarios deben expresar fechas en UTC o con offset explícito respecto a `America/La_Paz`; el runner de Linux corre en UTC y una fecha local del desarrollador puede caer fuera del horario clínico.
 - `pnpm audit --audit-level=high` permite avisos moderados pero bloquea altas/críticas (al 2026-12-21 quedan 9 moderadas transitivas).
 - Si en el futuro se agregan migraciones con datos, el paso `pnpm db:migrate:deploy` las valida sobre una base limpia antes del seed.

@@ -280,6 +280,18 @@ const PERMISSIONS: {
     module: 'site-content',
     action: PermissionAction.WRITE,
   },
+
+  // Buzón de contactos del sitio público
+  {
+    code: 'contacts:read',
+    module: 'contacts',
+    action: PermissionAction.READ,
+  },
+  {
+    code: 'contacts:write',
+    module: 'contacts',
+    action: PermissionAction.WRITE,
+  },
 ];
 
 const ROLE_PERMISSIONS: Record<Role, string[]> = {
@@ -350,6 +362,8 @@ const ROLE_PERMISSIONS: Record<Role, string[]> = {
     'imaging:read',
     'imaging:request',
     'imaging:deliver',
+    'contacts:read',
+    'contacts:write',
   ],
   ACCOUNTING: [
     'billing:read',

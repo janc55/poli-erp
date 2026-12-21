@@ -235,7 +235,7 @@ describe('Laboratory E2E', () => {
     });
     expect(productAfter.stock).toBe(8);
     const movements = await prisma.inventoryMovement.findMany({
-      where: { productId: supplyProductId },
+      where: { productId: supplyProductId, type: 'OUT' },
     });
     expect(movements).toHaveLength(1);
     expect(movements[0].type).toBe('OUT');
@@ -243,6 +243,10 @@ describe('Laboratory E2E', () => {
     expect(movements[0].reference).toBe(
       `LAB:${collected.body.data.orderNumber}`,
     );
+    const opening = await prisma.inventoryMovement.findFirst({
+      where: { productId: supplyProductId, type: 'OPENING' },
+    });
+    expect(opening?.quantity).toBe(10);
 
     await request(app.getHttpServer())
       .post(`/api/lab-orders/${orderId}/results`)

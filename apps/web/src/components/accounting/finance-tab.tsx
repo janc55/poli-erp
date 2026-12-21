@@ -128,18 +128,34 @@ export function FinanceTab() {
             <option value="PAID">Pagados</option>
           </Select>
           {view !== 'banks' ? (
-            <Button
-              variant="secondary"
-              onClick={() =>
-                void downloadAccountingReport(
-                  view === 'receivables' ? 'receivables' : 'payables',
-                  'xlsx',
-                  {},
-                )
-              }
-            >
-              <FileSpreadsheet className="h-4 w-4" /> Exportar Excel
-            </Button>
+            <>
+              <Button
+                variant="secondary"
+                onClick={() =>
+                  void downloadAccountingReport(
+                    view === 'receivables' ? 'receivables' : 'payables',
+                    'xlsx',
+                    statusFilter ? { status: statusFilter } : {},
+                  )
+                }
+              >
+                <FileSpreadsheet className="h-4 w-4" /> Exportar Excel
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() =>
+                  void downloadAccountingReport(
+                    view === 'receivables'
+                      ? 'receivables-aging'
+                      : 'payables-aging',
+                    'xlsx',
+                    {},
+                  )
+                }
+              >
+                <FileSpreadsheet className="h-4 w-4" /> Antigüedad
+              </Button>
+            </>
           ) : null}
           <Button variant="secondary" onClick={() => void load()}>
             <RefreshCw className="h-4 w-4" /> Actualizar

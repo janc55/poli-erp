@@ -204,6 +204,37 @@ function OperativoTab() {
   const [loadingByDate, setLoadingByDate] = useState(false);
   const [byDateError, setByDateError] = useState<string | null>(null);
 
+  async function exportByDate() {
+    if (!start || !end) return;
+    if (start > end) {
+      setByDateError('La fecha de inicio no puede ser mayor a la fecha final.');
+      return;
+    }
+    try {
+      setByDateError(null);
+      await api.reports.exportReport('appointments-by-date', {
+        start,
+        end,
+        groupBy,
+      });
+    } catch (err) {
+      setByDateError(
+        err instanceof Error ? err.message : 'No se pudo exportar el reporte',
+      );
+    }
+  }
+
+  async function exportProductivity() {
+    try {
+      setByDateError(null);
+      await api.reports.exportReport('doctor-productivity');
+    } catch (err) {
+      setByDateError(
+        err instanceof Error ? err.message : 'No se pudo exportar la productividad',
+      );
+    }
+  }
+
   useEffect(() => {
     api.reports
       .dashboard()
@@ -276,9 +307,18 @@ function OperativoTab() {
       </div>
 
       <div className="rounded-xl border border-slate-200 bg-white p-6">
-        <h2 className="mb-4 text-lg font-semibold text-slate-900">
-          Productividad por médico
-        </h2>
+        <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <h2 className="text-lg font-semibold text-slate-900">
+            Productividad por médico
+          </h2>
+          <button
+            type="button"
+            onClick={() => void exportProductivity()}
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            Exportar Excel
+          </button>
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] divide-y divide-slate-200 text-sm">
             <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -355,6 +395,13 @@ function OperativoTab() {
             >
               Consultar
             </button>
+            <button
+              type="button"
+              onClick={() => void exportByDate()}
+              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Exportar Excel
+            </button>
           </form>
         </div>
 
@@ -423,6 +470,15 @@ function FinancieroTab() {
     }
   }
 
+  async function exportExcel() {
+    try {
+      setError(null);
+      await api.reports.exportReport('financial', { start, end });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error al exportar datos');
+    }
+  }
+
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -475,6 +531,13 @@ function FinancieroTab() {
           className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700"
         >
           Consultar
+        </button>
+        <button
+          type="button"
+          onClick={() => void exportExcel()}
+          className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+        >
+          Exportar Excel
         </button>
       </form>
 
@@ -564,6 +627,15 @@ function ClinicoTab() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  async function exportExcel() {
+    try {
+      setError(null);
+      await api.reports.exportReport('clinical', { start, end });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error al exportar datos');
+    }
+  }
+
   function exportCsv() {
     const headers = ['Código', 'Descripción', 'Cantidad'];
     const rows = items.map((it) => [
@@ -629,6 +701,13 @@ function ClinicoTab() {
           className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
         >
           Exportar CSV
+        </button>
+        <button
+          type="button"
+          onClick={() => void exportExcel()}
+          className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+        >
+          Exportar Excel
         </button>
       </form>
 
@@ -761,6 +840,20 @@ function ImagenologiaTab() {
     }
   }
 
+  async function exportExcel() {
+    try {
+      setError(null);
+      const endDate = new Date(`${end}T23:59:59`);
+      const startDate = new Date(`${start}T00:00:00`);
+      await api.reports.exportReport('imaging', {
+        start: startDate.toISOString(),
+        end: endDate.toISOString(),
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error al exportar reporte');
+    }
+  }
+
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -807,6 +900,9 @@ function ImagenologiaTab() {
         </label>
         <Button type="submit" variant="secondary">
           Consultar
+        </Button>
+        <Button type="button" variant="secondary" onClick={() => void exportExcel()}>
+          Exportar Excel
         </Button>
       </form>
 
@@ -1023,6 +1119,20 @@ function LaboratorioTab() {
     }
   }
 
+  async function exportExcel() {
+    try {
+      setError(null);
+      const endDate = new Date(`${end}T23:59:59`);
+      const startDate = new Date(`${start}T00:00:00`);
+      await api.reports.exportReport('laboratory', {
+        start: startDate.toISOString(),
+        end: endDate.toISOString(),
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error al exportar reporte');
+    }
+  }
+
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1069,6 +1179,9 @@ function LaboratorioTab() {
         </label>
         <Button type="submit" variant="secondary">
           Consultar
+        </Button>
+        <Button type="button" variant="secondary" onClick={() => void exportExcel()}>
+          Exportar Excel
         </Button>
       </form>
 

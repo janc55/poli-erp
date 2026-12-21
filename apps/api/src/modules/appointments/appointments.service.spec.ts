@@ -6,8 +6,10 @@ import { AuditService } from '../../shared/audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import type { AuthUser } from '../../shared/decorators/current-user.decorator';
 
-const appointmentDate = '2026-12-09T10:00:00';
-const dayOfWeek = new Date(appointmentDate).getDay();
+// 10:00 en America/La_Paz (UTC-4) expresado en UTC para no depender de la zona
+// horaria del runner de CI.
+const appointmentDate = '2026-12-09T14:00:00.000Z';
+const dayOfWeek = new Date(appointmentDate).getUTCDay();
 
 const mockPrisma = {
   clinic: {
@@ -122,7 +124,7 @@ describe('AppointmentsService.checkSlotAvailability', () => {
     mockPrisma.appointment.findMany.mockResolvedValueOnce([
       {
         id: 'existing',
-        dateTime: new Date('2026-12-09T09:45:00'),
+        dateTime: new Date('2026-12-09T13:45:00.000Z'),
         duration: 30,
       },
     ]);
@@ -154,7 +156,7 @@ describe('AppointmentsService.checkSlotAvailability', () => {
     mockPrisma.appointment.findMany.mockResolvedValueOnce([
       {
         id: 'existing',
-        dateTime: new Date('2026-12-09T09:45:00'),
+        dateTime: new Date('2026-12-09T13:45:00.000Z'),
         duration: 30,
       },
     ]);

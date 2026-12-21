@@ -23,6 +23,7 @@ import {
   Calculator,
   ShieldCheck,
   Mail,
+  Inbox,
   FileClock,
   PanelLeftClose,
   PanelLeftOpen,
@@ -60,6 +61,12 @@ const sections: NavSection[] = [
         label: 'Citas',
         icon: Calendar,
         roles: ['SUPER_ADMIN', 'ADMIN', 'RECEPTION', 'NURSE', 'DOCTOR'],
+      },
+      {
+        href: '/contacts',
+        label: 'Buzón de contacto',
+        icon: Inbox,
+        roles: ['SUPER_ADMIN', 'ADMIN', 'RECEPTION'],
       },
       {
         href: '/lab-orders',

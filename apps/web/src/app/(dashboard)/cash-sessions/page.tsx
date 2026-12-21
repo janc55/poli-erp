@@ -6,12 +6,14 @@ import {
   Banknote,
   Eye,
   FileDown,
+  FileSpreadsheet,
   Loader2,
   Plus,
   RefreshCw,
   Receipt,
 } from 'lucide-react';
 import { api, downloadFile } from '@/lib/api/client';
+import { downloadAccountingReport } from '@/components/accounting/shared';
 import { formatCurrency, formatDate, statusColor, statusLabel } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -665,9 +667,20 @@ function VouchersModal({
             <p className="text-sm text-slate-600">
               Ingresos, egresos y devoluciones de la sesión abierta.
             </p>
-            <Button size="sm" onClick={() => setCreateOpen(true)}>
-              <Plus className="h-4 w-4" /> Nuevo vale
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() =>
+                  void downloadAccountingReport('cash-vouchers', 'xlsx', {})
+                }
+              >
+                <FileSpreadsheet className="h-4 w-4" /> Exportar vales
+              </Button>
+              <Button size="sm" onClick={() => setCreateOpen(true)}>
+                <Plus className="h-4 w-4" /> Nuevo vale
+              </Button>
+            </div>
           </div>
 
           {error ? <Alert tone="error">{error}</Alert> : null}

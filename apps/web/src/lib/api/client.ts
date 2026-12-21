@@ -607,6 +607,62 @@ export const api = {
       uploadFile<ApiResponse<unknown>>('/inventory/products/import', formData),
     importSuppliers: (formData: FormData) =>
       uploadFile<ApiResponse<unknown>>('/inventory/suppliers/import', formData),
+    purchaseOrders: (params?: Record<string, string | number>) =>
+      rawRequest<PaginatedResponse<unknown>>(
+        `/inventory/purchase-orders${
+          params
+            ? '?' + new URLSearchParams(params as Record<string, string>).toString()
+            : ''
+        }`,
+      ),
+    purchaseOrder: (id: string) =>
+      rawRequest<ApiResponse<unknown>>(`/inventory/purchase-orders/${id}`),
+    createPurchaseOrder: (data: unknown) =>
+      rawRequest<ApiResponse<unknown>>('/inventory/purchase-orders', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    placePurchaseOrder: (id: string) =>
+      rawRequest<ApiResponse<unknown>>(`/inventory/purchase-orders/${id}/order`, {
+        method: 'POST',
+      }),
+    receivePurchaseOrder: (id: string, data?: unknown) =>
+      rawRequest<ApiResponse<unknown>>(`/inventory/purchase-orders/${id}/receive`, {
+        method: 'POST',
+        body: JSON.stringify(data ?? {}),
+      }),
+    cancelPurchaseOrder: (id: string) =>
+      rawRequest<ApiResponse<unknown>>(`/inventory/purchase-orders/${id}/cancel`, {
+        method: 'POST',
+      }),
+    counts: (params?: Record<string, string | number>) =>
+      rawRequest<PaginatedResponse<unknown>>(
+        `/inventory/counts${
+          params
+            ? '?' + new URLSearchParams(params as Record<string, string>).toString()
+            : ''
+        }`,
+      ),
+    count: (id: string) =>
+      rawRequest<ApiResponse<unknown>>(`/inventory/counts/${id}`),
+    createCount: (data: unknown) =>
+      rawRequest<ApiResponse<unknown>>('/inventory/counts', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    updateCount: (id: string, data: unknown) =>
+      rawRequest<ApiResponse<unknown>>(`/inventory/counts/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+    applyCount: (id: string) =>
+      rawRequest<ApiResponse<unknown>>(`/inventory/counts/${id}/apply`, {
+        method: 'POST',
+      }),
+    cancelCount: (id: string) =>
+      rawRequest<ApiResponse<unknown>>(`/inventory/counts/${id}/cancel`, {
+        method: 'POST',
+      }),
   },
 
   // Insurance
@@ -1065,6 +1121,24 @@ export const api = {
       ),
   },
 
+  // Buzón de contactos del sitio público
+  contacts: {
+    list: (params?: Record<string, string | number>) =>
+      rawRequest<PaginatedResponse<unknown>>(
+        `/contacts${
+          params
+            ? '?' + new URLSearchParams(params as Record<string, string>).toString()
+            : ''
+        }`,
+      ),
+    get: (id: string) => rawRequest<ApiResponse<unknown>>(`/contacts/${id}`),
+    update: (id: string, data: unknown) =>
+      rawRequest<ApiResponse<unknown>>(`/contacts/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+      }),
+  },
+
   // Reportes
   reports: {
     dashboard: () =>
@@ -1117,6 +1191,26 @@ export const api = {
       rawRequest<ApiResponse<unknown>>(
         `/reports/imaging?start=${start}&end=${end}`,
       ),
+    exportReport: (
+      type:
+        | 'appointments-by-date'
+        | 'doctor-productivity'
+        | 'financial'
+        | 'clinical'
+        | 'laboratory'
+        | 'imaging'
+        | 'invoices',
+      params: Record<string, string | undefined> = {},
+    ) => {
+      const qs = new URLSearchParams({ type });
+      for (const [key, value] of Object.entries(params)) {
+        if (value) qs.set(key, value);
+      }
+      return downloadFile(
+        `/reports/export?${qs.toString()}`,
+        `reporte-${type}.xlsx`,
+      );
+    },
   },
 };
 

@@ -32,6 +32,7 @@
 - Registra pacientes y agenda/reprograma citas.
 - Check-in, cola OPD, órdenes de servicio, recibos y caja.
 - No accede a usuarios, contabilidad ni inventario.
+- Atiende el buzón de contactos del sitio (`contacts:read`, `contacts:write`).
 
 ## ACCOUNTING
 

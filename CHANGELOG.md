@@ -2,6 +2,23 @@
 
 ## [Sin publicar] — 2026-12-21
 
+### Buzón de contactos del sitio
+
+- Nuevo `ContactMessage` (`contact_messages`) con estados `NEW/READ/ATTENDED/ARCHIVED`, notas internas y trazabilidad de atención.
+- Endpoint público `POST /api/public/contact` con validación, honeypot y rate limit; formulario `/contacto` del sitio guarda la consulta y mantiene el enlace opcional a WhatsApp.
+- Backend `GET/PATCH /api/contacts` filtrado por clínica y pantalla `/contacts` en el ERP para recepción y administración (permisos `contacts:read`/`contacts:write`, migración con permisos para instalaciones existentes). Ver `docs/CONTACTS.md`.
+- Pruebas E2E del flujo público, buzón, permisos y auditoría; corregida una prueba unitaria de citas dependiente de la zona horaria del runner de CI (ahora usa UTC explícito para `America/La_Paz`).
+
+### Bloque C: inventario, exportaciones y recordatorio de 24 h
+
+- Inventario: el stock inicial de productos creados o importados genera un movimiento `OPENING` y asiento contable; migración con backfill de aperturas para productos existentes con stock sin kardex.
+- Órdenes de compra (`/api/inventory/purchase-orders`): correlativo `OC-YYYY-NNNNNN`, emisión, recepción total/parcial con movimientos `IN`, actualización de costo y generación/actualización automática de la cuenta por pagar del proveedor; pestaña **Órdenes de compra** en Inventario.
+- Conteos físicos (`/api/inventory/counts`): borrador con snapshot del stock, registro de cantidades contadas, aplicación transaccional con movimientos `ADJUSTMENT` y asientos por diferencias, cancelación; pestaña **Conteos** en Inventario.
+- Exportaciones contables Excel adicionales: recibos, vales de caja y antigüedad de saldos CxC/CxP (con filtro de estado en CxC/CxP y botones en Recibos y Caja).
+- Exportaciones Excel de reportes operativos: citas por fecha, productividad médica, financiero, clínico, laboratorio, imagenología y facturación (`GET /api/reports/export`).
+- Recordatorio de cita ampliado a **24 horas y 1 hora antes** por correo; se reprograma y cancela junto con la cita.
+- Pendientes del Bloque C (requieren proveedor/definición funcional): WhatsApp/SMS reales, buzón de contactos del sitio, portal del paciente, telemedicina e integraciones clínicas.
+
 ### Bloque B: correos, recuperación de contraseña, auditoría y observabilidad
 
 - Plantilla de correos rediseñada con degradado rojo de marca, logo inline vía CID, tarjetas de detalle y botones CTA (citas, recordatorios, reprogramación, solicitud web, laboratorio, imagenología y recuperación de contraseña). Ver `docs/EMAILS.md`.

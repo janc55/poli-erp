@@ -26,6 +26,9 @@ const mockPosting = {
   postAutomaticEntry: jest.fn().mockResolvedValue(null),
   reverseAutomaticEntry: jest.fn().mockResolvedValue(null),
 };
+const mockSequences = {
+  nextNumber: jest.fn(),
+};
 
 describe('InventoryService.createMovement', () => {
   let service: InventoryService;
@@ -35,6 +38,7 @@ describe('InventoryService.createMovement', () => {
       mockPrisma as unknown as PrismaService,
       mockAudit as unknown as AuditService,
       mockPosting as never,
+      mockSequences as never,
     );
     jest.clearAllMocks();
 

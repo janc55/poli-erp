@@ -25,7 +25,8 @@ import {
 } from '../../shared/mail/email-layout';
 import { sendTransactionalEmail } from '../../shared/mail/email-sender';
 
-const REMINDER_MINUTES = 60;
+const REMINDER_1H_MINUTES = 60;
+const REMINDER_24H_MINUTES = 24 * 60;
 const BATCH_SIZE = 20;
 const SCHEDULER_INTERVAL_MS = 30_000;
 
@@ -417,24 +418,30 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
-    const reminderAt = new Date(
-      appointment.dateTime.getTime() - REMINDER_MINUTES * 60_000,
-    );
-    if (reminderAt.getTime() <= Date.now()) return;
+    const reminders = [
+      { key: '24h', hours: 24, minutes: REMINDER_24H_MINUTES },
+      { key: '1h', hours: 1, minutes: REMINDER_1H_MINUTES },
+    ];
+    for (const reminder of reminders) {
+      const reminderAt = new Date(
+        appointment.dateTime.getTime() - reminder.minutes * 60_000,
+      );
+      if (reminderAt.getTime() <= Date.now()) continue;
 
-    const content = this.buildReminder(appointment);
-    await this.enqueue({
-      clinicId: appointment.clinicId,
-      appointmentId: appointment.id,
-      patientId: appointment.patient.id,
-      type: NotificationType.REMINDER,
-      recipient: appointment.patient.email as string,
-      subject: content.subject,
-      bodyHtml: content.html,
-      bodyText: content.text,
-      scheduledAt: reminderAt,
-      dedupeKey: `appointment:${appointment.id}:reminder:${appointment.dateTime.toISOString()}`,
-    });
+      const content = this.buildReminder(appointment, reminder.hours);
+      await this.enqueue({
+        clinicId: appointment.clinicId,
+        appointmentId: appointment.id,
+        patientId: appointment.patient.id,
+        type: NotificationType.REMINDER,
+        recipient: appointment.patient.email as string,
+        subject: content.subject,
+        bodyHtml: content.html,
+        bodyText: content.text,
+        scheduledAt: reminderAt,
+        dedupeKey: `appointment:${appointment.id}:reminder:${reminder.key}:${appointment.dateTime.toISOString()}`,
+      });
+    }
   }
 
   private async enqueue(input: {
@@ -711,31 +718,36 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  private buildReminder(appointment: AppointmentForNotification): EmailContent {
+  private buildReminder(
+    appointment: AppointmentForNotification,
+    hours = 1,
+  ): EmailContent {
     const { date, time } = this.formatAppointment(appointment);
     const details = this.detailsHtml(appointment, date, time);
     const code = appointment.id.slice(0, 8).toUpperCase();
+    const lead = hours === 24 ? 'mañana' : 'en 1 hora';
+    const leadText = hours === 24 ? 'en 24 horas' : 'en 1 hora';
     const body = `
       <p style="margin:0 0 14px;">Hola <strong>${this.escape(appointment.patient.firstName)}</strong>:</p>
-      <p style="margin:0 0 14px;">Te recordamos que tu cita es <strong>en 1 hora</strong>.</p>
+      <p style="margin:0 0 14px;">Te recordamos que tu cita es <strong>${leadText}</strong>.</p>
       ${details}
       <p style="margin:0 0 14px;">Si no puedes asistir, avísanos al <strong>${this.escape(CLINIC_PUBLIC.phone)}</strong> o al WhatsApp <strong>${this.escape(CLINIC_PUBLIC.whatsapp)}</strong>.</p>
     `;
     return {
-      subject: `Recordatorio: tu cita es hoy a las ${time}`,
+      subject: `Recordatorio: tu cita es ${lead} a las ${time}`,
       html: renderBrandEmail({
         title: 'Recordatorio de cita',
         badge: 'Recordatorio',
-        preheader: `Tu cita en ${CLINIC_PUBLIC.name} es hoy a las ${time}.`,
+        preheader: `Tu cita en ${CLINIC_PUBLIC.name} es ${leadText} a las ${time}.`,
         body,
         cta: {
           label: 'Consultar por WhatsApp',
           url: clinicWhatsappUrl(
-            `Hola, quisiera consultar por mi cita ${code} de hoy a las ${time}.`,
+            `Hola, quisiera consultar por mi cita ${code} de ${leadText} a las ${time}.`,
           ),
         },
       }),
-      text: this.textReminder(appointment, date, time),
+      text: this.textReminder(appointment, date, time, hours),
     };
   }
 
@@ -855,10 +867,12 @@ ${CLINIC_PUBLIC.website}`;
     appointment: AppointmentForNotification,
     date: string,
     time: string,
+    hours = 1,
   ) {
+    const leadText = hours === 24 ? 'en 24 horas' : 'en 1 hora';
     return `Hola ${appointment.patient.firstName}:
 
-Te recordamos que tu cita es en 1 hora.
+Te recordamos que tu cita es ${leadText}.
 
 Fecha: ${date}
 Hora: ${time}

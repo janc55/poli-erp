@@ -4,6 +4,7 @@ import {
   JournalEntryStatus,
   JournalSourceType,
   Prisma,
+  ReceiptStatus,
 } from '@poli-erp/database';
 import {
   AccountingReportOptions,
@@ -52,6 +53,38 @@ const RECEIVABLE_STATUS_LABELS: Record<string, string> = {
   PAID: 'Pagado',
   OVERDUE: 'Vencido',
   CANCELLED: 'Cancelado',
+};
+
+const RECEIPT_STATUS_LABELS: Record<string, string> = {
+  ISSUED: 'Emitido',
+  VOIDED: 'Anulado',
+};
+
+const PAYMENT_METHOD_LABELS: Record<string, string> = {
+  CASH: 'Efectivo',
+  CARD: 'Tarjeta',
+  TRANSFER: 'Transferencia',
+  QR: 'QR',
+  INSURANCE: 'Seguro',
+  MIXED: 'Mixto',
+};
+
+const CASH_VOUCHER_TYPE_LABELS: Record<string, string> = {
+  INCOME: 'Ingreso',
+  EXPENSE: 'Egreso',
+  REFUND: 'Devolución',
+};
+
+const dateRange = (start?: string, end?: string) => {
+  if (!start && !end) return undefined;
+  const endDate = end ? new Date(end) : undefined;
+  if (endDate && /^\d{4}-\d{2}-\d{2}$/.test(end ?? '')) {
+    endDate.setUTCHours(23, 59, 59, 999);
+  }
+  return {
+    ...(start && { gte: new Date(start) }),
+    ...(endDate && { lte: endDate }),
+  };
 };
 
 const STATEMENT_COLUMNS = [
@@ -112,6 +145,14 @@ export class AccountingExportService {
         return this.buildReceivables(clinicId);
       case 'payables':
         return this.buildPayables(clinicId);
+      case 'receivables-aging':
+        return this.buildAging(clinicId, 'receivable', query);
+      case 'payables-aging':
+        return this.buildAging(clinicId, 'payable', query);
+      case 'receipts':
+        return this.buildReceipts(clinicId, query);
+      case 'cash-vouchers':
+        return this.buildCashVouchers(clinicId, query);
       default:
         throw new BadRequestException('Tipo de reporte no soportado');
     }
@@ -714,6 +755,351 @@ export class AccountingExportService {
             moneyText(balance),
             '',
             '',
+          ],
+        },
+      ],
+    };
+  }
+
+  private async buildReceipts(
+    clinicId: string,
+    query: ExportReportQueryDto,
+  ): Promise<AccountingReportOptions> {
+    const issuedAt = dateRange(query.start, query.end);
+    const records = await this.prisma.paymentReceipt.findMany({
+      where: {
+        clinicId,
+        ...(query.status && { status: query.status as ReceiptStatus }),
+        ...(issuedAt && { issuedAt }),
+      },
+      include: {
+        patient: { select: { firstName: true, lastName: true, dni: true } },
+        serviceOrder: { select: { orderNumber: true } },
+        cashSession: {
+          select: { cashRegister: { select: { name: true } } },
+        },
+        issuedBy: { select: { firstName: true, lastName: true } },
+      },
+      orderBy: { issuedAt: 'desc' },
+    });
+    let amount = new Prisma.Decimal(0);
+    let received = new Prisma.Decimal(0);
+    const rows = records.map((record) => {
+      amount = amount.plus(record.amount);
+      received = received.plus(record.receivedAmount ?? record.amount);
+      const patient = record.patient
+        ? `${record.patient.firstName} ${record.patient.lastName}`.trim()
+        : '-';
+      return {
+        cells: [
+          record.receiptNumber,
+          dateText(record.issuedAt),
+          patient,
+          record.concept,
+          PAYMENT_METHOD_LABELS[record.method] ?? record.method,
+          moneyText(record.amount),
+          moneyText(record.receivedAmount ?? record.amount),
+          moneyText(record.changeAmount ?? 0),
+          RECEIPT_STATUS_LABELS[record.status] ?? record.status,
+          record.cashSession?.cashRegister?.name ?? '',
+          `${record.issuedBy.firstName} ${record.issuedBy.lastName}`.trim(),
+          record.reference ?? '',
+        ],
+      };
+    });
+
+    return {
+      title: 'Recibos de Caja',
+      subtitle:
+        query.start || query.end
+          ? `${query.start ? dateText(query.start) : 'Inicio'} al ${query.end ? dateText(query.end) : 'Hoy'}`
+          : `Al ${dateText(new Date())}`,
+      meta: [
+        { label: 'Documentos', value: String(records.length) },
+        { label: 'Total emitido', value: moneyText(amount) },
+        { label: 'Total recibido', value: moneyText(received) },
+        {
+          label: 'Anulados',
+          value: String(
+            records.filter((record) => record.status !== ReceiptStatus.ISSUED)
+              .length,
+          ),
+        },
+      ],
+      sections: [
+        {
+          title: 'Recibos',
+          columns: [
+            { header: 'Número', width: 0.12 },
+            { header: 'Fecha', width: 0.08 },
+            { header: 'Paciente', width: 0.16 },
+            { header: 'Concepto', width: 0.16 },
+            { header: 'Método', width: 0.08 },
+            { header: 'Monto', width: 0.08, align: 'right' },
+            { header: 'Recibido', width: 0.08, align: 'right' },
+            { header: 'Cambio', width: 0.06, align: 'right' },
+            { header: 'Estado', width: 0.06 },
+            { header: 'Caja', width: 0.08 },
+            { header: 'Emitido por', width: 0.08 },
+            { header: 'Referencia', width: 0.06 },
+          ],
+          rows,
+          totals: [
+            'TOTALES',
+            '',
+            '',
+            '',
+            '',
+            moneyText(amount),
+            moneyText(received),
+            '',
+            '',
+            '',
+            '',
+            '',
+          ],
+        },
+      ],
+    };
+  }
+
+  private async buildCashVouchers(
+    clinicId: string,
+    query: ExportReportQueryDto,
+  ): Promise<AccountingReportOptions> {
+    const issuedAt = dateRange(query.start, query.end);
+    const records = await this.prisma.cashVoucher.findMany({
+      where: {
+        clinicId,
+        ...(query.status && { status: query.status as ReceiptStatus }),
+        ...(issuedAt && { issuedAt }),
+      },
+      include: {
+        cashSession: { select: { cashRegister: { select: { name: true } } } },
+        createdBy: { select: { firstName: true, lastName: true } },
+      },
+      orderBy: { issuedAt: 'desc' },
+    });
+    let amount = new Prisma.Decimal(0);
+    const rows = records.map((record) => {
+      amount = amount.plus(record.amount);
+      return {
+        cells: [
+          record.voucherNumber,
+          dateText(record.issuedAt),
+          CASH_VOUCHER_TYPE_LABELS[record.type] ?? record.type,
+          record.beneficiary,
+          record.concept,
+          record.reference ?? '',
+          moneyText(record.amount),
+          RECEIPT_STATUS_LABELS[record.status] ?? record.status,
+          record.cashSession?.cashRegister?.name ?? '',
+          `${record.createdBy.firstName} ${record.createdBy.lastName}`.trim(),
+        ],
+      };
+    });
+
+    return {
+      title: 'Vales de Caja',
+      subtitle:
+        query.start || query.end
+          ? `${query.start ? dateText(query.start) : 'Inicio'} al ${query.end ? dateText(query.end) : 'Hoy'}`
+          : `Al ${dateText(new Date())}`,
+      meta: [
+        { label: 'Documentos', value: String(records.length) },
+        { label: 'Total', value: moneyText(amount) },
+      ],
+      sections: [
+        {
+          title: 'Vales',
+          columns: [
+            { header: 'Número', width: 0.13 },
+            { header: 'Fecha', width: 0.09 },
+            { header: 'Tipo', width: 0.09 },
+            { header: 'Beneficiario', width: 0.17 },
+            { header: 'Concepto', width: 0.18 },
+            { header: 'Referencia', width: 0.08 },
+            { header: 'Monto', width: 0.09, align: 'right' },
+            { header: 'Estado', width: 0.07 },
+            { header: 'Caja', width: 0.1 },
+          ],
+          rows,
+          totals: [
+            'TOTALES',
+            '',
+            '',
+            '',
+            '',
+            '',
+            moneyText(amount),
+            '',
+            '',
+            '',
+          ],
+        },
+      ],
+    };
+  }
+
+  private async buildAging(
+    clinicId: string,
+    kind: 'receivable' | 'payable',
+    query: ExportReportQueryDto,
+  ): Promise<AccountingReportOptions> {
+    const reference = query.asOf ?? query.end ?? new Date();
+    const asOf = new Date(reference);
+    const asOfDate = new Date(
+      Date.UTC(asOf.getUTCFullYear(), asOf.getUTCMonth(), asOf.getUTCDate()),
+    );
+    const where = {
+      clinicId,
+      balance: { gt: 0 },
+      status: { notIn: ['PAID', 'CANCELLED'] as never[] },
+    };
+    const records =
+      kind === 'receivable'
+        ? await this.prisma.accountsReceivable.findMany({
+            where: where as Prisma.AccountsReceivableWhereInput,
+            include: {
+              patient: { select: { firstName: true, lastName: true } },
+              insuranceProvider: { select: { name: true } },
+            },
+            orderBy: [{ dueDate: 'asc' }, { createdAt: 'desc' }],
+          })
+        : await this.prisma.accountsPayable.findMany({
+            where: where as Prisma.AccountsPayableWhereInput,
+            include: {
+              supplier: { select: { name: true } },
+              doctor: { select: { firstName: true, lastName: true } },
+            },
+            orderBy: [{ dueDate: 'asc' }, { createdAt: 'desc' }],
+          });
+
+    const buckets = {
+      current: new Prisma.Decimal(0),
+      b1: new Prisma.Decimal(0),
+      b2: new Prisma.Decimal(0),
+      b3: new Prisma.Decimal(0),
+      b4: new Prisma.Decimal(0),
+    };
+    let total = new Prisma.Decimal(0);
+
+    const rows = records.map((record) => {
+      const party =
+        kind === 'receivable'
+          ? (() => {
+              const r = record as (typeof records)[number] &
+                Prisma.AccountsReceivableGetPayload<{
+                  include: {
+                    patient: { select: { firstName: true; lastName: true } };
+                    insuranceProvider: { select: { name: true } };
+                  };
+                }>;
+              return r.patient
+                ? `${r.patient.firstName} ${r.patient.lastName}`.trim()
+                : r.insuranceProvider?.name ?? '-';
+            })()
+          : (() => {
+              const r = record as Prisma.AccountsPayableGetPayload<{
+                include: {
+                  supplier: { select: { name: true } };
+                  doctor: { select: { firstName: true; lastName: true } };
+                };
+              }>;
+              return (
+                r.supplier?.name ??
+                (r.doctor
+                  ? `${r.doctor.firstName} ${r.doctor.lastName}`.trim()
+                  : '-')
+              );
+            })();
+      const days = Math.floor(
+        (asOfDate.getTime() - new Date(record.dueDate).getTime()) / 86_400_000,
+      );
+      const bucketValue = record.balance;
+      total = total.plus(bucketValue);
+      let current = '0';
+      let b1 = '0';
+      let b2 = '0';
+      let b3 = '0';
+      let b4 = '0';
+      if (days <= 0) {
+        buckets.current = buckets.current.plus(bucketValue);
+        current = moneyText(bucketValue);
+      } else if (days <= 30) {
+        buckets.b1 = buckets.b1.plus(bucketValue);
+        b1 = moneyText(bucketValue);
+      } else if (days <= 60) {
+        buckets.b2 = buckets.b2.plus(bucketValue);
+        b2 = moneyText(bucketValue);
+      } else if (days <= 90) {
+        buckets.b3 = buckets.b3.plus(bucketValue);
+        b3 = moneyText(bucketValue);
+      } else {
+        buckets.b4 = buckets.b4.plus(bucketValue);
+        b4 = moneyText(bucketValue);
+      }
+      return {
+        cells: [
+          record.documentNumber,
+          party,
+          dateText(record.issueDate),
+          dateText(record.dueDate),
+          String(Math.max(days, 0)),
+          moneyText(record.balance),
+          current,
+          b1,
+          b2,
+          b3,
+          b4,
+        ],
+      };
+    });
+
+    return {
+      title: kind === 'receivable' ? 'Antigüedad de CxC' : 'Antigüedad de CxP',
+      subtitle: `Al ${dateText(asOfDate)}`,
+      meta: [
+        { label: 'Documentos', value: String(records.length) },
+        { label: 'Saldo total', value: moneyText(total) },
+        { label: 'Por vencer', value: moneyText(buckets.current) },
+        { label: 'Vencido 1-30', value: moneyText(buckets.b1) },
+        { label: 'Vencido 31-60', value: moneyText(buckets.b2) },
+        { label: 'Vencido 61-90', value: moneyText(buckets.b3) },
+        { label: 'Vencido > 90', value: moneyText(buckets.b4) },
+      ],
+      sections: [
+        {
+          title: 'Antigüedad de saldos',
+          columns: [
+            { header: 'Documento', width: 0.11 },
+            {
+              header: kind === 'receivable' ? 'Paciente / Aseguradora' : 'Proveedor / Médico',
+              width: 0.17,
+            },
+            { header: 'Emisión', width: 0.08 },
+            { header: 'Vencimiento', width: 0.08 },
+            { header: 'Días', width: 0.05 },
+            { header: 'Saldo', width: 0.1, align: 'right' },
+            { header: 'Por vencer', width: 0.1, align: 'right' },
+            { header: '1-30', width: 0.1, align: 'right' },
+            { header: '31-60', width: 0.1, align: 'right' },
+            { header: '61-90', width: 0.1, align: 'right' },
+            { header: '> 90', width: 0.1, align: 'right' },
+          ],
+          rows,
+          totals: [
+            'TOTALES',
+            '',
+            '',
+            '',
+            '',
+            moneyText(total),
+            moneyText(buckets.current),
+            moneyText(buckets.b1),
+            moneyText(buckets.b2),
+            moneyText(buckets.b3),
+            moneyText(buckets.b4),
           ],
         },
       ],
