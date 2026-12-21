@@ -186,6 +186,13 @@ export class InventoryService {
   }
 
   async createProduct(clinicId: string, userId: string, dto: CreateProductDto) {
+    if (dto.supplierId) {
+      const supplier = await this.prisma.supplier.findFirst({
+        where: { id: dto.supplierId, clinicId },
+        select: { id: true },
+      });
+      if (!supplier) throw new NotFoundException('Proveedor no encontrado');
+    }
     let code = dto.code;
     if (!code) {
       const count = await this.prisma.product.count({ where: { clinicId } });
@@ -542,16 +549,30 @@ export class InventoryService {
 
   // ─── Suppliers ────────────────────────────────────────────
 
-  async listSuppliers() {
+  async listSuppliers(clinicId: string) {
     const data = await this.prisma.supplier.findMany({
-      where: { isActive: true },
+      where: { clinicId, isActive: true },
       orderBy: { name: 'asc' },
     });
     return { success: true, data };
   }
 
-  async createSupplier(userId: string, dto: CreateSupplierDto) {
-    const supplier = await this.prisma.supplier.create({ data: dto });
+  async createSupplier(
+    clinicId: string,
+    userId: string,
+    dto: CreateSupplierDto,
+  ) {
+    const code = dto.code.trim();
+    const existing = await this.prisma.supplier.findFirst({
+      where: { clinicId, code },
+      select: { id: true },
+    });
+    if (existing) {
+      throw new ConflictException(`El código ${code} ya existe en esta sede`);
+    }
+    const supplier = await this.prisma.supplier.create({
+      data: { ...dto, clinicId, code },
+    });
     await this.audit.log({
       userId,
       action: 'CREATE',
@@ -645,6 +666,7 @@ export class InventoryService {
         select: { id: true, code: true, name: true },
       }),
       this.prisma.supplier.findMany({
+        where: { clinicId },
         select: { id: true, code: true },
       }),
     ]);
@@ -907,6 +929,7 @@ export class InventoryService {
   }
 
   async importSuppliers(
+    clinicId: string,
     actorId: string,
     file: Express.Multer.File | undefined,
   ) {
@@ -925,6 +948,7 @@ export class InventoryService {
       );
     }
     const existing = await this.prisma.supplier.findMany({
+      where: { clinicId },
       select: { id: true, code: true },
     });
     const byCode = new Map(
@@ -978,6 +1002,7 @@ export class InventoryService {
         } else {
           const saved = await this.prisma.supplier.create({
             data: {
+              clinicId,
               code,
               name,
               phone,
@@ -1042,6 +1067,7 @@ export class InventoryService {
         orderBy: { createdAt: 'desc' },
       }),
       this.prisma.supplier.findMany({
+        where: { clinicId },
         orderBy: { name: 'asc' },
       }),
     ]);

@@ -135,14 +135,4 @@ export class ReportsController {
       end: end ? new Date(end) : undefined,
     });
   }
-
-  @Get('export/patients')
-  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.ACCOUNTING)
-  @RequirePermissions('reports:export')
-  exportPatients() {
-    return {
-      success: true,
-      message: 'Exportar a Excel: ruta configurable - ver SPECS §2.7.5 (Excel, PDF, CSV)',
-    };
-  }
 }

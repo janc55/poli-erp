@@ -6,6 +6,7 @@ SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 
 : "${DATABASE_URL:?Defina DATABASE_URL con la cadena de conexión de PostgreSQL}"
 
+BACKUP_NOTIFY_NAME="Backup PostgreSQL"
 BACKUP_DIR="${BACKUP_DIR:-/backups}"
 RETENTION_DAYS="${RETENTION_DAYS:-30}"
 STAMP="${BACKUP_STAMP:-$(date -u +%Y%m%dT%H%M%SZ)}"
@@ -50,4 +51,5 @@ upload_backup_file "$FINAL"
 upload_backup_file "${FINAL}.sha256"
 apply_local_retention "$BACKUP_DIR" 'poli-erp-*.dump*'
 
+BACKUP_NOTIFY_SUCCESS_MESSAGE="Backup PostgreSQL completado: $FINAL"
 log "Backup completado: $FINAL"

@@ -1,0 +1,95 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Lint, tests, E2E y build
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: poli_erp
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d poli_erp"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      CI: true
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Instalar dependencias
+        run: pnpm install --frozen-lockfile
+
+      - name: Crear .env de CI
+        run: cp .env.example .env
+
+      - name: Generar cliente Prisma
+        run: pnpm db:generate
+
+      - name: Aplicar migraciones
+        run: pnpm db:migrate:deploy
+
+      - name: Cargar datos de seed
+        run: pnpm db:seed
+
+      - name: Compilar paquetes compartidos
+        run: |
+          pnpm --filter @poli-erp/database build
+          pnpm --filter @poli-erp/shared build
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Pruebas unitarias
+        run: pnpm test
+
+      - name: Pruebas E2E
+        run: pnpm test:e2e
+
+      - name: Build API
+        run: pnpm --filter @poli-erp/api build:local
+
+      - name: Build Web
+        run: pnpm --filter @poli-erp/web build:local
+
+      - name: Build sitio público
+        run: pnpm --filter @poli-erp/site build:local
+
+      - name: Auditoría de dependencias de producción
+        run: pnpm audit --prod --audit-level=high

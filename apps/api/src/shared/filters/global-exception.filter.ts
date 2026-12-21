@@ -16,6 +16,10 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     const ctx = host.switchToHttp();
     const res = ctx.getResponse();
     const req = ctx.getRequest();
+    const requestId =
+      typeof req.headers?.['x-request-id'] === 'string'
+        ? (req.headers['x-request-id'] as string)
+        : undefined;
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let message: string | string[] = 'Error interno del servidor';
@@ -56,11 +60,15 @@ export class GlobalExceptionFilter implements ExceptionFilter {
 
     if (status >= 500) {
       this.logger.error(
-        `${req.method} ${req.url} → ${status}`,
+        `${req.method} ${req.url} → ${status}${requestId ? ` req=${requestId}` : ''}`,
         exception instanceof Error ? exception.stack : String(exception),
       );
     } else {
-      this.logger.warn(`${req.method} ${req.url} → ${status}: ${JSON.stringify(message)}`);
+      this.logger.warn(
+        `${req.method} ${req.url} → ${status}: ${JSON.stringify(message)}${
+          requestId ? ` req=${requestId}` : ''
+        }`,
+      );
     }
 
     res.status(status).json({
@@ -68,6 +76,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       statusCode: status,
       message,
       ...(errors && { errors }),
+      ...(requestId && { requestId }),
       timestamp: new Date().toISOString(),
       path: req.url,
     });

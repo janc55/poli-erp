@@ -40,7 +40,6 @@ export class PatientsController {
 
   @Get('export')
   @Roles(Role.SUPER_ADMIN)
-  @RequirePermissions('patients:export')
   async exportPatients(
     @CurrentUser() user: AuthUser,
     @Res() res: Response,

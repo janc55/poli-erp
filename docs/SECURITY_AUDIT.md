@@ -1,82 +1,75 @@
-# Auditoría de seguridad — Fase 13
+# Auditoría de seguridad — estado actual
 
-**Fecha:** 2026-12-04  
-**Alcance:** API NestJS, Web Next.js, autenticación, RBAC, aislamiento multi-sede, WebSocket, uploads, cabeceras, rate limiting y dependencias.
+**Fecha de actualización:** 2026-12-21  
+**Alcance:** API NestJS, ERP Web, sitio público, autenticación, RBAC, aislamiento multi-sede, WebSocket, uploads, exportaciones, cabeceras, rate limiting, respaldos y dependencias.  
+**Documentos relacionados:** [`THREAT-MODEL.md`](../THREAT-MODEL.md), [`docs/SECURITY_HARDENING.md`](./SECURITY_HARDENING.md), [`docs/BACKUPS.md`](./BACKUPS.md).
 
-## 1. Dependencias
+## 1. Resumen ejecutivo
 
-Comandos ejecutados:
+- RBAC y guards globales activos: `JwtAuthGuard` → `RolesGuard` → `PermissionsGuard`.
+- Aislamiento por sede (`clinicId`) aplicado en módulos clínicos, financieros, inventario y proveedores.
+- `pnpm audit --prod --audit-level=high`: **0 críticas, 0 altas** al 2026-12-21 (quedan 9 moderadas transitivas).
+- **49 pruebas E2E** (11 suites), **176 unitarias API** y **10 unitarias Web** en verde.
+- CI en GitHub Actions ejecuta migraciones, seed, lint, pruebas, builds y auditoría de dependencias.
 
-```sh
-pnpm audit --prod
-pnpm audit
-```
+## 2. Autenticación, sesiones y RBAC
 
-Resultado final (lockfile actualizado):
-
-| Ámbito | Críticas | Altas | Moderadas | Bajas |
-| :--- | ---: | ---: | ---: | ---: |
-| Producción (`--prod`) | **0** | **0** | 8 | 0 |
-| Todo el monorepo | **0** | **0** | 18 | 2 |
-
-Principales acciones:
-
-- Next.js actualizado de 14 a **15.5.29** y React a **19.3.1**.
-- Overrides de seguridad para `multer`, `lodash`, `js-yaml`, `fast-uri`, `postcss`, `brace-expansion`, `engine.io`, `ws`, `proxy-addr`, `body-parser`, `socket.io-parser`, `handlebars`, `cross-spawn`, `glob`, `picomatch` y `tmp`.
-- Vitest/Vite actualizados para el tooling de pruebas.
-
-Las 8 moderadas de producción corresponden a avisos de `@nestjs/core` (requiere Nest 11), `qs`, `file-type` y `uuid`; no hay rutas de explotación directa identificadas en los flujos del ERP y su corrección implica saltos mayores de framework. Se mantienen en seguimiento.
-
-## 2. Autenticación y RBAC
-
-- Pipeline global: `JwtAuthGuard` → `RolesGuard` → `PermissionsGuard`.
-- `GET /api/health` es público y valida la base de datos.
-- `SUPER_ADMIN` conserva acceso transversal; el resto requiere permisos explícitos.
-- Contraseñas con bcrypt coste 12, JWT con secreto obligatorio y expiración.
-- Reset de contraseña con token hasheado, expiración y revocación de refresh tokens.
-- Pruebas E2E:
-  - recepción recibe `403` en `/users`, `/inventory/products` y `/accounting/accounts`;
-  - JWT inválido recibe `401`;
-  - health responde `200` sin token.
+- Contraseñas con bcrypt (coste 12).
+- Access token JWT de corta duración y refresh token opaco persistido/revocable.
+- Reset de contraseña: token aleatorio de 32 bytes, hash SHA-256 en BD, un solo uso, expiración 60 min, revocación de refresh tokens y auditoría.
+- El enlace de recuperación se envía por Resend con plantilla de marca (degradado rojo + logo inline) y las pantallas `/forgot-password` y `/reset-password` están disponibles en el login. El backend solo devuelve `debugToken` fuera de producción para pruebas.
+- `SUPER_ADMIN` conserva acceso transversal; `ADMIN` tiene permisos operativos pero no reabre períodos/gestión contable.
+- La exportación de pacientes (`GET /api/patients/export`) está restringida por rol a `SUPER_ADMIN`; se eliminó el permiso granular `patients:export` que inducía a error en la matriz de roles.
+- Pruebas E2E cubren `403` para recepción en usuarios/inventario/contabilidad/auditoría y exportación de pacientes, además del flujo completo forgot-password → reset → login.
 
 ## 3. Aislamiento multi-sede (IDOR)
 
-Pruebas E2E con dos clínicas:
+- Pruebas E2E con dos clínicas: paciente/documento/HCE de otra sede responde `404`.
+- `Supplier` ahora pertenece a una clínica (`clinicId`) con código único por sede; listado, creación, importación, exportación y cuentas por pagar validan la sede. Migración `20261221120000_supplier_clinic_scope` con backfill.
+- `InventoryService.createProduct` valida que el proveedor pertenezca a la clínica.
+- Todos los endpoints nuevos deben tomar `clinicId` de `@CurrentUser()` y validar pertenencia antes de operar por ID.
 
-- Clínica A consultando paciente de Clínica B → `404`.
-- Clínica B consultando paciente de Clínica A → `404`.
-- Documentos de paciente de otra sede → `404`.
-- Historias clínicas de paciente de otra sede → `404` (se añadió validación de pertenencia en `findByPatient`).
+## 4. WebSocket y archivos
 
-Los servicios de citas, recetas, órdenes de laboratorio, recibos, caja, inventario y contabilidad filtran por `clinicId` o por una relación que lo contiene.
-
-## 4. WebSocket y uploads
-
-- El namespace `/queue` valida JWT en `handleConnection`.
-- La sala se construye con el `clinicId` del token, ignorando cualquier clínica enviada por el cliente.
-- Las actualizaciones se emiten solo a `queue:<clinicId>:<specialtyId>` y `queue:<clinicId>:all`.
-- Uploads: límite de tamaño configurable, MIME permitido (PDF/JPEG/PNG/WebP), nombre saneado y clave aleatoria por clínica/paciente.
-- Descarga y borrado validan que el documento pertenezca a la clínica autenticada.
+- Namespace `/queue`: valida JWT en `handleConnection`; la sala se arma con el `clinicId` del token (`queue:<clinicId>:<specialtyId>` y `:all`); sin broadcast global.
+- Frontend usa Socket.IO con fallback de polling (30 s con socket sano, 5 s si no hay socket).
+- Uploads: límite configurable, MIME permitido, nombre saneado y clave aleatoria por clínica/paciente; descarga/borrado con validación de pertenencia.
+- Exportaciones (pacientes, inventario, contabilidad) se registran en auditoría cuando aplica y usan `Cache-Control: no-store`.
 
 ## 5. Cabeceras, CORS y abuso
 
-- Helmet activo en `main.ts`.
-- CORS multi-origen mediante `CORS_ORIGIN` separado por comas.
-- Rate limiting global configurable (`RATE_LIMIT_TTL`, `RATE_LIMIT_MAX`).
-- Login limitado a 5 intentos/60 s; recuperación de contraseña a 3/60 s.
-- Prueba E2E confirma `429` tras intentos abusivos de login.
+- Helmet activo en la API; Swagger desactivado con `ENABLE_SWAGGER=false`.
+- CORS multi-origen por `CORS_ORIGIN`.
+- Rate limiting global configurable; login 5/60 s, forgot-password 3/60 s, reserva pública 6/10 min.
+- Web ERP y sitio público ahora envían CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, HSTS en producción y `poweredByHeader: false` (ver `docs/SECURITY_HARDENING.md`).
+- **Riesgo residual conocido:** tokens en `localStorage` y cookie de middleware no `HttpOnly`. El plan de migración a BFF + cookies `HttpOnly` + CSRF está en `docs/SECURITY_HARDENING.md`.
 
-## 6. Swagger y secretos
+## 6. Dependencias y cadena de suministro
 
-- Swagger se desactiva con `ENABLE_SWAGGER=false` en producción.
-- `.env` excluido de Git y de Docker (`.dockerignore`).
-- `JWT_SECRET` exige al menos 32 caracteres en producción.
-- Seed de producción no crea usuarios demo ni imprime contraseñas.
+- Overrides de seguridad en `package.json` (`pnpm.overrides`), incluido `unzipper@^0.12.5` para corregir Zip Slip en la dependencia transitiva de `exceljs`.
+- `pnpm audit --prod --audit-level=high` en verde (sin altas/críticas). Quedan 9 avisos moderados de dependencias transitivas (Nest/Prisma/tooling); revisar periódicamente y actualizar cuando existan parches compatibles.
+- CI ejecuta la auditoría con umbral `high` para bloquear regresiones graves.
 
-## 7. Evidencias automatizadas
+## 7. Respaldos y recuperación
+
+- Scripts `backup-postgres.sh`, `backup-uploads.sh`, `backup-all.sh`, `restore-postgres.sh`, `restore-uploads.sh` y `verify-restore.sh` con dump custom, checksum SHA-256, cifrado opcional AES-256, retención local, lock, subida opcional a S3/R2/B2, webhook de alertas (`BACKUP_ALERT_WEBHOOK_URL`) y simulacro de restauración en base/carpeta temporal.
+- Sanitización de `DATABASE_URL` para eliminar `?schema=public` antes de `pg_dump`/`pg_restore`.
+- Probado backup/restauración real de base y uploads con PostgreSQL 18 en contenedor, incluido el simulacro `verify-restore.sh` y alertas por webhook.
+- **Pendiente operativo:** programación en Dokploy/VPS (`scripts/backup-cron.example`), bucket externo con versionado/lifecycle y clave fuera del servidor; evaluar PITR si se requiere RPO < 24 h.
+
+## 8. Evidencias automatizadas
 
 ```sh
-pnpm --filter @poli-erp/api test:e2e
+pnpm --filter @poli-erp/api test         # 33 suites, 176 pruebas
+pnpm --filter @poli-erp/api test:e2e     # 11 suites, 49 pruebas
+pnpm --filter @poli-erp/web test         # 4 archivos, 10 pruebas
+pnpm lint                                # API sin errores
+pnpm audit --prod --audit-level=high     # 0 altas/críticas
 ```
 
-Resultado: **13/13 pruebas E2E en verde** (auth, flujo crítico y seguridad).
+## 9. Prioridades abiertas
+
+1. Ejecutar plan de cookies `HttpOnly` + CSRF.
+2. Configurar y evidenciar backups automáticos + bucket/alertas/restauración en producción.
+3. Añadir observabilidad externa (Sentry/métricas/alertas de infraestructura) y completar revisión operativa periódica de `/audit`.
+4. Extender pruebas E2E de navegador y revisar los 9 avisos moderados.

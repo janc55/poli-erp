@@ -33,7 +33,7 @@ En **Inventario → Productos → Importar Excel**:
   solo se usa al crear un producto nuevo. Para ajustar stock se deben usar los
   movimientos de inventario (así se mantiene la trazabilidad y el asiento
   contable).
-- Si se indica un `Código proveedor`, debe existir en el catálogo de proveedores.
+- Si se indica un `Código proveedor`, debe existir en el catálogo de proveedores de la clínica. Los proveedores están aislados por sede y el código es único dentro de cada clínica.
 - Se devuelve un resumen con filas procesadas, creadas, actualizadas y errores por
   fila; las filas con error no bloquean las demás.
 

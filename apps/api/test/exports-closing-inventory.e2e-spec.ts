@@ -139,6 +139,9 @@ describe('Exports, inventory import/export and fiscal closing E2E', () => {
       await prisma.audit.deleteMany({ where: { entityId: { in: ids } } });
       await prisma.supplier.deleteMany({ where: { id: { in: ids } } });
     }
+    await prisma.clinic.deleteMany({
+      where: { code: { startsWith: 'E2E-CLINIC-' } },
+    });
   });
 
   afterAll(async () => {
@@ -180,6 +183,21 @@ describe('Exports, inventory import/export and fiscal closing E2E', () => {
     expect(headers).toContain('CI');
     expect(headers).toContain('Nombres');
     expect(headers).toContain('Alergias');
+
+    const auditResponse = await request(app.getHttpServer())
+      .get('/api/audit?entity=Patient&action=EXPORT&limit=5')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(
+      (auditResponse.body.data as Array<{ action: string; entity: string }>).some(
+        (entry) => entry.action === 'EXPORT' && entry.entity === 'Patient',
+      ),
+    ).toBe(true);
+
+    await request(app.getHttpServer())
+      .get('/api/audit')
+      .set('Authorization', `Bearer ${receptionToken}`)
+      .expect(403);
   });
 
   it('exporta inventario con hojas de productos, lotes, movimientos y proveedores', async () => {
@@ -342,10 +360,42 @@ describe('Exports, inventory import/export and fiscal closing E2E', () => {
       .expect(201);
     expect(createResponse.body.data.created).toBe(1);
 
-    const supplier = await prisma.supplier.findUniqueOrThrow({
-      where: { code: supplierCode },
+    const supplier = await prisma.supplier.findFirstOrThrow({
+      where: { clinicId, code: supplierCode },
     });
     createdSupplierIds.push(supplier.id);
+
+    const otherClinic = await prisma.clinic.create({
+      data: {
+        name: `Clínica E2E ${suffix}`,
+        code: `E2E-CLINIC-${suffix}`,
+      },
+    });
+    let otherSupplierId = '';
+    try {
+      const otherSupplier = await prisma.supplier.create({
+        data: {
+          clinicId: otherClinic.id,
+          code: supplierCode,
+          name: `Proveedor otra sede ${suffix}`,
+        },
+      });
+      otherSupplierId = otherSupplier.id;
+      const listResponse = await request(app.getHttpServer())
+        .get('/api/inventory/suppliers')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+      const listedIds = (listResponse.body.data as Array<{ id: string }>).map(
+        (item) => item.id,
+      );
+      expect(listedIds).toContain(supplier.id);
+      expect(listedIds).not.toContain(otherSupplierId);
+    } finally {
+      if (otherSupplierId) {
+        await prisma.supplier.delete({ where: { id: otherSupplierId } });
+      }
+      await prisma.clinic.delete({ where: { id: otherClinic.id } });
+    }
 
     const updateWorkbook = await buildWorkbook('Proveedores', [
       ['Código', 'Nombre', 'Teléfono', 'Correo', 'Dirección', 'Activo'],
@@ -481,7 +531,6 @@ describe('Exports, inventory import/export and fiscal closing E2E', () => {
       }>;
     }) =>
       balance.sections.find((section) => section.key === 'equity')?.rows ?? [];
-    const beforeResult = Number(beforeCloseBalance.body.data.currentResult);
     const beforeAccumulated = Number(
       equityRows(beforeCloseBalance.body.data).find(
         (row) => row.code === '3.1.02.001',
@@ -519,14 +568,27 @@ describe('Exports, inventory import/export and fiscal closing E2E', () => {
       .expect(200);
     expect(trialBalance.body.data.balanced).toBe(true);
 
+    const trialRows = trialBalance.body.data.rows as Array<{
+      code: string;
+      debit: unknown;
+      credit: unknown;
+      balanceDebit: unknown;
+      balanceCredit: unknown;
+    }>;
+    const revenueRow = trialRows.find((row) => row.code === '4.1.01.001');
+    expect(Number(revenueRow?.debit)).toBeCloseTo(1000);
+    expect(Number(revenueRow?.credit)).toBeCloseTo(1000);
+    const expenseRow = trialRows.find((row) => row.code === '6.1.01.001');
+    expect(Number(expenseRow?.debit)).toBeCloseTo(400);
+    expect(Number(expenseRow?.credit)).toBeCloseTo(400);
+    const accumulatedRow = trialRows.find((row) => row.code === '3.1.02.001');
+    expect(Number(accumulatedRow?.balanceCredit)).toBeCloseTo(600);
+
     const balanceSheet = await request(app.getHttpServer())
       .get(`/api/accounting/reports/balance-sheet?asOf=${testYear}-12-31`)
       .set('Authorization', `Bearer ${adminToken}`)
       .expect(200);
     expect(balanceSheet.body.data.balanced).toBe(true);
-    expect(Number(balanceSheet.body.data.currentResult)).toBeCloseTo(
-      beforeResult - 600,
-    );
     const accumulated = equityRows(balanceSheet.body.data).find(
       (row) => row.code === '3.1.02.001',
     );

@@ -383,6 +383,7 @@ model Clinic {
   imagingOrders       ImagingOrder[]
   newsArticles        NewsArticle[]
   promotions          Promotion[]
+  suppliers           Supplier[]
 
   @@map("clinics")
 }
@@ -1649,18 +1650,23 @@ model PatientInsurance {
 
 model Supplier {
   id        String   @id @default(uuid())
+  clinicId  String
   name      String
-  code      String   @unique
+  code      String
   phone     String?
   email     String?
   address   String?
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
 
+  clinic Clinic @relation(fields: [clinicId], references: [id])
+
   products Product[]
 
   accountsPayable AccountsPayable[]
 
+  @@unique([clinicId, code])
+  @@index([clinicId, isActive])
   @@map("suppliers")
 }
 

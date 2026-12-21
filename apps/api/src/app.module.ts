@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
@@ -35,9 +35,11 @@ import { ServiceCatalogModule } from './modules/service-catalog/service-catalog.
 import { ServiceOrdersModule } from './modules/service-orders/service-orders.module';
 import { ReceiptsModule } from './modules/receipts/receipts.module';
 import { AccountingModule } from './modules/accounting/accounting.module';
+import { AuditLogModule } from './modules/audit/audit-log.module';
 import { HealthController } from './shared/health/health.controller';
 import { GlobalExceptionFilter } from './shared/filters/global-exception.filter';
 import { LoggingInterceptor } from './shared/interceptors/logging.interceptor';
+import { RequestIdMiddleware } from './shared/middleware/request-id.middleware';
 import { validateEnv } from './shared/config/env.validation';
 import {
   JwtAuthGuard,
@@ -87,6 +89,7 @@ import {
     ServiceOrdersModule,
     ReceiptsModule,
     AccountingModule,
+    AuditLogModule,
     UsersModule,
     RolesModule,
     NotificationsModule,
@@ -124,4 +127,8 @@ import {
     },
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(RequestIdMiddleware).forRoutes('*');
+  }
+}

@@ -124,6 +124,24 @@ export const api = {
         body: JSON.stringify(data),
       }, false),
     me: () => rawRequest<AuthUser>('/auth/me'),
+    forgotPassword: (email: string) =>
+      rawRequest<{ message: string; debugToken?: string }>(
+        '/auth/forgot-password',
+        {
+          method: 'POST',
+          body: JSON.stringify({ email }),
+        },
+        false,
+      ),
+    resetPassword: (token: string, newPassword: string) =>
+      rawRequest<{ message: string }>(
+        '/auth/reset-password',
+        {
+          method: 'POST',
+          body: JSON.stringify({ token, newPassword }),
+        },
+        false,
+      ),
     logout: (refreshToken: string) =>
       rawRequest<{ message: string }>('/auth/logout', {
         method: 'POST',
@@ -1035,7 +1053,19 @@ export const api = {
     },
   },
 
-  // Reports
+  // Auditoría
+  audit: {
+    list: (params?: Record<string, string | number>) =>
+      rawRequest<PaginatedResponse<unknown>>(
+        `/audit${
+          params
+            ? '?' + new URLSearchParams(params as Record<string, string>).toString()
+            : ''
+        }`,
+      ),
+  },
+
+  // Reportes
   reports: {
     dashboard: () =>
       rawRequest<ApiResponse<{

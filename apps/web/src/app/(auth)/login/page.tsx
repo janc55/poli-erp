@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Activity, Mail, Lock, AlertCircle, Info } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
@@ -158,6 +159,15 @@ export default function LoginPage() {
                     required
                   />
                 </div>
+              </div>
+
+              <div className="flex justify-end">
+                <Link
+                  href="/forgot-password"
+                  className="text-xs font-semibold text-primary-600 hover:text-primary-700 dark:text-primary-400"
+                >
+                  ¿Olvidaste tu contraseña?
+                </Link>
               </div>
 
               {error && (

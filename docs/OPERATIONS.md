@@ -9,8 +9,8 @@
 
 ## 2. Backup y restauración
 
-Guía completa (scripts, cifrado, S3/R2/B2, cron, restauración y pruebas):
-[`docs/BACKUPS.md`](./BACKUPS.md).
+Guía completa (scripts, cifrado, alertas por webhook, S3/R2/B2, cron, simulacro de restauración y pruebas):
+[`docs/BACKUPS.md`](./BACKUPS.md). Alertas, auditoría y healthcheck: [`docs/OBSERVABILITY.md`](./OBSERVABILITY.md).
 
 ### Backup manual
 
@@ -44,6 +44,8 @@ psql "$DATABASE_URL" -c "SELECT COUNT(*) FROM clinics;"
 ```
 
 ## 3. Notificaciones por correo
+
+Plantillas y marca: [`docs/EMAILS.md`](./EMAILS.md). Observabilidad y alertas: [`docs/OBSERVABILITY.md`](./OBSERVABILITY.md).
 
 - La cola de correos vive en la tabla `notification_messages` y se procesa cada 30 segundos.
 - Confirmación: al crear la cita; recordatorio: 1 hora antes; reprogramación: al cambiar la fecha.

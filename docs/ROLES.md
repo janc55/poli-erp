@@ -3,6 +3,7 @@
 ## SUPER_ADMIN
 
 - Acceso transversal a todos los módulos.
+- Exporta el padrón completo de pacientes en Excel (`GET /api/patients/export`); esta acción está reservada a este rol.
 - Gestiona usuarios, roles, configuración de clínica, contabilidad y cierres fiscales.
 - Puede reabrir períodos contables.
 - No debe usarse para operación diaria; crear usuarios con roles específicos.

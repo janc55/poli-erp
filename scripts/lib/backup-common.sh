@@ -40,13 +40,54 @@ cleanup_temp_files() {
   IFS=$OLD_IFS
 }
 
+json_escape() {
+  printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr '\n' ' '
+}
+
+# Envía una alerta opcional a un webhook HTTP (Slack/Discord/Telegram vía
+# Gateway, Healthchecks o endpoint propio). No rompe el respaldo si falla.
+notify_backup_webhook() {
+  status="$1"
+  message="$2"
+  [ -n "${BACKUP_ALERT_WEBHOOK_URL:-}" ] || return 0
+  host="$(uname -n 2>/dev/null || printf 'unknown')"
+  timestamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  payload="$(printf '{"event":"backup","status":"%s","message":"%s","host":"%s","timestamp":"%s"}' \
+    "$(json_escape "$status")" \
+    "$(json_escape "$message")" \
+    "$(json_escape "$host")" \
+    "$(json_escape "$timestamp")")"
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsS -m 10 -H 'Content-Type: application/json' \
+      --data "$payload" "$BACKUP_ALERT_WEBHOOK_URL" >/dev/null 2>&1 || \
+      log "ADVERTENCIA: no se pudo enviar la alerta de respaldo a BACKUP_ALERT_WEBHOOK_URL."
+  elif command -v wget >/dev/null 2>&1; then
+    wget -q -T 10 -O /dev/null --header='Content-Type: application/json' \
+      --post-data="$payload" "$BACKUP_ALERT_WEBHOOK_URL" >/dev/null 2>&1 || \
+      log "ADVERTENCIA: no se pudo enviar la alerta de respaldo a BACKUP_ALERT_WEBHOOK_URL."
+  else
+    log "ADVERTENCIA: BACKUP_ALERT_WEBHOOK_URL definido pero no hay curl ni wget."
+  fi
+}
+
+backup_exit_handler() {
+  status="$?"
+  if [ "$status" -eq 0 ]; then
+    notify_backup_webhook "ok" "${BACKUP_NOTIFY_SUCCESS_MESSAGE:-${BACKUP_NOTIFY_NAME:-Respaldo} completado}"
+  else
+    notify_backup_webhook "error" "${BACKUP_NOTIFY_ERROR_MESSAGE:-${BACKUP_NOTIFY_NAME:-Respaldo} falló (código $status)}"
+  fi
+  release_backup_lock
+  cleanup_temp_files
+}
+
 acquire_backup_lock() {
   lock_dir="$1/.backup.lock"
   if ! mkdir "$lock_dir" 2>/dev/null; then
     die "Ya hay un respaldo en ejecución (lock: $lock_dir). Si es un proceso colgado, elimina ese directorio manualmente."
   fi
   BACKUP_LOCK_DIR="$lock_dir"
-  trap 'release_backup_lock; cleanup_temp_files' EXIT INT TERM HUP
+  trap 'backup_exit_handler' EXIT INT TERM HUP
 }
 
 release_backup_lock() {

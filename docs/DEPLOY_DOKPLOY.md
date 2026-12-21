@@ -56,6 +56,8 @@ Plantilla completa: `.env.production.example`.
 ```env
 NODE_ENV=production
 API_PORT=3001
+API_URL=https://api.tudominio.com
+WEB_URL=https://erp.tudominio.com
 DATABASE_URL=postgresql://USER:PASSWORD@INTERNAL_PG_HOST:5432/poli_erp?schema=public
 CORS_ORIGIN=https://erp.tudominio.com,https://policonsultorio.tudominio.com
 PUBLIC_CLINIC_CODE=UNIOR-MAIN
@@ -211,7 +213,10 @@ Ambos configs ya ejecutan comandos sin `dotenv-cli` y usan las variables inyecta
 
 ## 7. Backups, monitoreo y operación
 
-- Configurar backups diarios de PostgreSQL en Dokploy con retención 14–30 días.
+Guía completa de respaldo, cifrado, S3/R2/B2, retención y restauración:
+[`docs/BACKUPS.md`](./BACKUPS.md).
+
+- Configurar backups diarios de PostgreSQL y uploads con `scripts/backup-all.sh` (cron/job de Dokploy) hacia un bucket privado con versionado/lifecycle.
 - Backup manual de respaldo:
 
 ```sh

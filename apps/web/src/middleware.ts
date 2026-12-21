@@ -16,9 +16,14 @@ const PROTECTED_PREFIXES = [
   '/reports',
   '/settings',
   '/users',
+  '/admin',
+  '/lab-orders',
+  '/imaging-orders',
+  '/notifications',
+  '/audit',
 ];
 
-const PUBLIC_PATHS = ['/login'];
+const PUBLIC_PATHS = ['/login', '/forgot-password', '/reset-password'];
 
 function redirectToLogin(request: NextRequest) {
   const url = request.nextUrl.clone();

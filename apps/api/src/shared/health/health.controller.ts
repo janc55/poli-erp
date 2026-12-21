@@ -22,7 +22,9 @@ export class HealthController {
     return {
       status: dbOk ? 'ok' : 'degraded',
       service: 'poli-erp-api',
+      version: process.env.npm_package_version ?? '0.1.0',
       database: dbOk ? 'up' : 'down',
+      uptimeSeconds: Math.floor(process.uptime()),
       timestamp: new Date().toISOString(),
     };
   }

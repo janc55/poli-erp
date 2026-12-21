@@ -42,11 +42,6 @@ const PERMISSIONS: {
     action: PermissionAction.WRITE,
   },
   {
-    code: 'patients:export',
-    module: 'patients',
-    action: PermissionAction.EXPORT,
-  },
-  {
     code: 'appointments:read',
     module: 'appointments',
     action: PermissionAction.READ,
@@ -331,7 +326,6 @@ const ROLE_PERMISSIONS: Record<Role, string[]> = {
   RECEPTION: [
     'patients:read',
     'patients:write',
-    'patients:export',
     'appointments:read',
     'appointments:write',
     'documents:read',
@@ -1583,9 +1577,10 @@ async function main() {
 
     // ─── Proveedor de inventario ──────────────────────────
     await prisma.supplier.upsert({
-      where: { code: 'PROV-001' },
+      where: { clinicId_code: { clinicId: clinic.id, code: 'PROV-001' } },
       update: {},
       create: {
+        clinicId: clinic.id,
         code: 'PROV-001',
         name: 'Distribuidora FarmaDominicana',
         phone: '809-555-0300',

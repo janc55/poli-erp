@@ -1,5 +1,7 @@
 # SPECS.md — Sistema de Gestión para Policonsultorio UNIOR
 
+> **Nota de estado actual (2026-12-21):** este documento es la especificación funcional original. La implementación actual usa Next.js 15.5 + React 19, NestJS 10, Prisma 6 y PostgreSQL 18; incluye sitio público, reserva web, contabilidad, laboratorio, imagenología, inventarios con Excel y respaldos. Para el estado real ver `README.md`, `SYSTEM_CONTEXT_BRIEF.md`, `THREAT-MODEL.md` y `docs/`.
+
 > **Versión:** 1.0 · **Estado:** Borrador de especificación · **Última revisión:** Junio 2026
 
 ## Tabla de contenidos

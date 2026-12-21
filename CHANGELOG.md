@@ -2,6 +2,25 @@
 
 ## [Sin publicar] — 2026-12-21
 
+### Bloque B: correos, recuperación de contraseña, auditoría y observabilidad
+
+- Plantilla de correos rediseñada con degradado rojo de marca, logo inline vía CID, tarjetas de detalle y botones CTA (citas, recordatorios, reprogramación, solicitud web, laboratorio, imagenología y recuperación de contraseña). Ver `docs/EMAILS.md`.
+- Recuperación de contraseña completa: envío de enlace por Resend y pantallas `/forgot-password` y `/reset-password` en el ERP.
+- Pantalla de auditoría `/audit` y endpoint `GET /api/audit` filtrable por sede, usuario, entidad, acción y fechas.
+- Observabilidad: `x-request-id`, logs con usuario/estado/duración, health con versión/uptime y documentación en `docs/OBSERVABILITY.md`.
+- Respaldos: alertas por webhook (`BACKUP_ALERT_WEBHOOK_URL`), simulacro `scripts/verify-restore.sh` y ejemplo de cron (`scripts/backup-cron.example`).
+- Middleware protege todas las rutas del dashboard y las nuevas rutas son públicas solo para login/recuperación.
+
+### Preparación para auditoría
+
+- CI con GitHub Actions (`.github/workflows/ci.yml`): migraciones, seed, lint, unitarias, E2E, builds y `pnpm audit --prod --audit-level=high`.
+- Nuevo `THREAT-MODEL.md` y documentación actualizada (`README.md`, `SYSTEM_CONTEXT_BRIEF.md`, `docs/SECURITY_AUDIT.md`, `docs/SECURITY_HARDENING.md`).
+- `Supplier` aislado por clínica (`clinicId`, código único por sede) con migración y backfill; listado, creación, importación, exportación y CxP validan la sede.
+- Eliminado el permiso `patients:export` (la exportación queda restringida por rol `SUPER_ADMIN`) y eliminado el endpoint placeholder de exportación en reportes.
+- Cabeceras de seguridad y CSP en Web y sitio público; documentado plan de cookies `HttpOnly` + CSRF.
+- Override `unzipper@^0.12.5` (corrige Zip Slip transitivo de `exceljs`); auditoría de producción sin altas/críticas.
+- Respaldos, exportaciones de pacientes/inventario, cierre de gestión contable e importación/exportación de inventario.
+
 ### Imagenología
 
 - Nuevo módulo de órdenes de imagenología (Tomografía, Ecografía, Rayos X): catálogo administrable, órdenes internas/externas/directas, bandeja de trabajo, realización con checklist de seguridad, informe narrativo, validación, corrección con trazabilidad, adjuntos y PDF.

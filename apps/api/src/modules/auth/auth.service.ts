@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -9,6 +10,11 @@ import * as bcrypt from 'bcryptjs';
 import { createHash, randomBytes } from 'crypto';
 import { PrismaService } from '../../shared/prisma/prisma.service';
 import { AuditService } from '../../shared/audit/audit.service';
+import {
+  buildPasswordResetCtaUrl,
+  buildPasswordResetEmail,
+} from '../../shared/mail/email-layout';
+import { sendTransactionalEmail } from '../../shared/mail/email-sender';
 import { ChangePasswordDto, ResetPasswordDto } from './dto/login.dto';
 
 const GENERIC_FORGOT_MESSAGE =
@@ -20,6 +26,8 @@ function hashToken(token: string): string {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger('Auth');
+
   constructor(
     private prisma: PrismaService,
     private jwt: JwtService,
@@ -190,7 +198,40 @@ export class AuthService {
       );
     });
 
-    // En producción: enviar el token por email/SMS sin exponerlo en la API.
+    const webUrl =
+      this.config.get<string>('WEB_URL') ??
+      process.env.WEB_URL ??
+      this.config.get<string>('NEXT_PUBLIC_ERP_URL') ??
+      process.env.NEXT_PUBLIC_ERP_URL ??
+      'http://localhost:3000';
+    const resetUrl = buildPasswordResetCtaUrl(webUrl, token);
+    const resetEmail = buildPasswordResetEmail({
+      firstName: user.firstName,
+      resetUrl,
+      expiresMinutes: 60,
+    });
+
+    try {
+      const delivery = await sendTransactionalEmail({
+        to: user.email,
+        subject: resetEmail.subject,
+        html: resetEmail.html,
+        text: resetEmail.text,
+      });
+      if (
+        delivery.provider === 'dry-run' &&
+        this.config.get('NODE_ENV') !== 'production'
+      ) {
+        this.logger.log(`Enlace de recuperación (dry-run): ${resetUrl}`);
+      }
+    } catch (error) {
+      // No revelamos si el envío falló para no filtrar existencia de cuentas.
+      this.logger.error(
+        `No se pudo enviar el correo de recuperación a ${user.email}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
+
     return {
       message: GENERIC_FORGOT_MESSAGE,
       ...(this.config.get('NODE_ENV') !== 'production' && {

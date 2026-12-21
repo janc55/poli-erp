@@ -4,6 +4,7 @@ set -eu
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 . "$SCRIPT_DIR/lib/backup-common.sh"
 
+BACKUP_NOTIFY_NAME="Backup de uploads"
 UPLOADS_DIR="${UPLOADS_DIR:-/app/uploads}"
 BACKUP_DIR="${BACKUP_DIR:-/backups}"
 RETENTION_DAYS="${RETENTION_DAYS:-30}"
@@ -42,4 +43,5 @@ upload_backup_file "$FINAL"
 upload_backup_file "${FINAL}.sha256"
 apply_local_retention "$BACKUP_DIR" 'poli-erp-uploads-*.tar.gz*'
 
+BACKUP_NOTIFY_SUCCESS_MESSAGE="Backup de uploads completado: $FINAL"
 log "Backup de uploads completado: $FINAL"

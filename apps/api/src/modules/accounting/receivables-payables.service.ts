@@ -291,8 +291,8 @@ export class PayablesService {
 
   async create(clinicId: string, userId: string, dto: CreatePayableDto) {
     if (dto.supplierId) {
-      const supplier = await this.prisma.supplier.findUnique({
-        where: { id: dto.supplierId },
+      const supplier = await this.prisma.supplier.findFirst({
+        where: { id: dto.supplierId, clinicId },
         select: { id: true },
       });
       if (!supplier) throw new NotFoundException('Proveedor no encontrado');

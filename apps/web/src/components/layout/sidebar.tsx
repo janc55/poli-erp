@@ -23,6 +23,7 @@ import {
   Calculator,
   ShieldCheck,
   Mail,
+  FileClock,
   PanelLeftClose,
   PanelLeftOpen,
   X,
@@ -143,6 +144,12 @@ const sections: NavSection[] = [
         label: 'Notificaciones',
         icon: Mail,
         roles: ['SUPER_ADMIN', 'ADMIN'],
+      },
+      {
+        href: '/audit',
+        label: 'Auditoría',
+        icon: FileClock,
+        roles: ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTING'],
       },
       {
         href: '/users',

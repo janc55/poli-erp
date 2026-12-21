@@ -160,9 +160,28 @@ Además, verificar que existan los archivos referenciados por
 `documents.file_url` y `imaging_study_attachments.file_key` dentro de los uploads
 restaurados.
 
+### 6.1 Alertas de respaldo
+
+Opcionalmente define `BACKUP_ALERT_WEBHOOK_URL` en `/etc/poli-erp/backup.env`. Al terminar cada respaldo (éxito o fallo) se envía un `POST` JSON con `status`, `message`, `host` y `timestamp`, usando `curl` o `wget`. Si el webhook falla, el respaldo no se aborta, solo se registra advertencia. Ver `docs/OBSERVABILITY.md`.
+
 ### 7. Prueba de restauración recomendada
 
-Un backup no está completo hasta que se restaura:
+Un backup no está completo hasta que se restaura. El repositorio incluye un simulacro automático:
+
+```sh
+export DATABASE_ADMIN_URL='postgresql://postgres:clave@host:5432/postgres'
+export BACKUP_DIR=/backups
+sh scripts/verify-restore.sh
+
+# O indicar un dump concreto:
+sh scripts/verify-restore.sh /backups/poli-erp-20261231T030000Z.dump
+```
+
+El script crea una base temporal, restaura el último dump (verificando checksum y descifrando si aplica), valida que existan clínicas/pacientes, restaura los uploads correspondientes en una carpeta temporal si encuentra el archivo con la misma marca y finalmente borra la base y carpeta temporales. Requiere privilegios para `CREATE DATABASE`/`DROP DATABASE`.
+
+Sugerencia: programarlo semanalmente con `scripts/backup-cron.example` (domingo 04:00) y hacer un simulacro manual mensual documentando fecha, responsable y resultado.
+
+Además, validar manualmente:
 
 1. Crear una base temporal vacía.
 2. Restaurar el dump y validar `prisma migrate status` y conteos de tablas clave.

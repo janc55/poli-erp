@@ -90,6 +90,8 @@ describe('AuthService', () => {
   let service: AuthService;
 
   beforeEach(async () => {
+    process.env.NOTIFICATIONS_DRY_RUN = 'true';
+    delete process.env.RESEND_API_KEY;
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,

@@ -137,8 +137,8 @@ export class InventoryController {
   // Suppliers
   @Get('suppliers')
   @RequirePermissions('inventory:read')
-  listSuppliers() {
-    return this.service.listSuppliers();
+  listSuppliers(@CurrentUser() user: AuthUser) {
+    return this.service.listSuppliers(user.clinicId);
   }
 
   @Get('suppliers/import-template')
@@ -162,12 +162,12 @@ export class InventoryController {
     @CurrentUser() user: AuthUser,
     @UploadedFile() file: Express.Multer.File | undefined,
   ) {
-    return this.service.importSuppliers(user.id, file);
+    return this.service.importSuppliers(user.clinicId, user.id, file);
   }
 
   @Post('suppliers')
   @RequirePermissions('inventory:write')
   createSupplier(@CurrentUser() user: AuthUser, @Body() dto: CreateSupplierDto) {
-    return this.service.createSupplier(user.id, dto);
+    return this.service.createSupplier(user.clinicId, user.id, dto);
   }
 }

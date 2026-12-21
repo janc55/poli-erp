@@ -74,13 +74,17 @@ node scripts/smoke-prod.mjs
 - [ ] Respaldo completo (`scripts/backup-all.sh`: base + uploads) ejecutado y subido a S3/R2/B2 (ver `docs/BACKUPS.md`).
 - [ ] Cifrado de backups configurado y clave guardada fuera del bucket.
 - [ ] Restauración de prueba ejecutada con `scripts/restore-postgres.sh` y `scripts/restore-uploads.sh` en base/carpeta temporal.
+- [ ] Simulacro semanal `scripts/verify-restore.sh` programado y `BACKUP_ALERT_WEBHOOK_URL` configurado.
+- [ ] Recuperación de contraseña probada con un correo real (forgot/reset).
+- [ ] `/audit` revisado con un usuario ADMIN/ACCOUNTING y `/api/health` mostrando versión/uptime.
 - [ ] Cierre de gestión contable revisado (ver `docs/ACCOUNTING_CLOSE.md`) y exportación de respaldo PDF/Excel guardada.
 - [ ] Runbook de incidentes revisado (`docs/OPERATIONS.md`).
 - [ ] Credenciales demo eliminadas y contraseña de SUPER_ADMIN rotada.
 
 ## 6. Cierre
 
+- [ ] Workflow de GitHub Actions en verde (`.github/workflows/ci.yml`).
 - [ ] `pnpm build`, `pnpm lint`, `pnpm test`, `pnpm test:e2e` en verde.
-- [ ] `pnpm audit --prod` sin críticas ni altas.
+- [ ] `pnpm audit --prod --audit-level=high` sin altas ni críticas.
 - [ ] Fecha de go-live: ______.
 - [ ] Responsable: ______.
