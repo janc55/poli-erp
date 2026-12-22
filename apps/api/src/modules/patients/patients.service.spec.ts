@@ -138,6 +138,57 @@ describe('PatientsService', () => {
     });
   });
 
+  describe('update', () => {
+    it('actualiza datos personales, contacto y campos clínicos', async () => {
+      mockPrisma.patient.findFirst.mockResolvedValueOnce(mockPatient);
+      const result = await service.update('clinic-1', 'actor-1', 'p-1', {
+        dni: '00112345678',
+        firstName: 'Juan Carlos',
+        lastName: 'Pérez',
+        birthDate: '1990-05-15',
+        gender: 'MALE',
+        phone: '70000001',
+        phone2: '70000002',
+        email: 'juan@example.com',
+        maritalStatus: 'MARRIED',
+        bloodType: 'O_POSITIVE',
+        address: 'Calle 1',
+        city: 'La Paz',
+        province: 'Murillo',
+        emergencyContactName: 'Ana',
+        emergencyContactPhone: '70000003',
+        emergencyContactRelation: 'Hermana',
+        allergies: 'Penicilina',
+        chronicDiseases: 'Hipertensión',
+        notes: 'Paciente de control',
+      });
+      expect(result.success).toBe(true);
+      expect(mockPrisma.patient.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'p-1' },
+          data: expect.objectContaining({
+            firstName: 'Juan Carlos',
+            phone2: '70000002',
+            emergencyContactRelation: 'Hermana',
+            allergies: 'Penicilina',
+            birthDate: new Date('1990-05-15'),
+          }),
+        }),
+      );
+      expect(mockAudit.log).toHaveBeenCalled();
+    });
+
+    it('rechaza cambiar el DNI a uno ya registrado en la sede', async () => {
+      mockPrisma.patient.findFirst
+        .mockResolvedValueOnce(mockPatient)
+        .mockResolvedValueOnce({ id: 'other-patient' });
+      await expect(
+        service.update('clinic-1', 'actor-1', 'p-1', { dni: '00999999999' }),
+      ).rejects.toThrow(ConflictException);
+      expect(mockPrisma.patient.update).not.toHaveBeenCalled();
+    });
+  });
+
   describe('deactivate', () => {
     it('soft-deletes patient', async () => {
       const result = await service.deactivate('clinic-1', 'actor-1', 'p-1');

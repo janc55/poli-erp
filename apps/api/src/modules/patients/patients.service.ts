@@ -155,10 +155,24 @@ export class PatientsService {
     dto: UpdatePatientDto,
   ) {
     const existing = await this.findOne(clinicId, id);
+    if (dto.dni && dto.dni.trim() !== existing.data.dni) {
+      const duplicate = await this.prisma.patient.findFirst({
+        where: {
+          clinicId,
+          dni: dto.dni.trim(),
+          NOT: { id },
+        },
+        select: { id: true },
+      });
+      if (duplicate) {
+        throw new ConflictException(`Ya existe un paciente con CI ${dto.dni.trim()}`);
+      }
+    }
     const updated = await this.prisma.patient.update({
       where: { id },
       data: {
         ...dto,
+        ...(dto.dni && { dni: dto.dni.trim() }),
         ...(dto.birthDate && { birthDate: new Date(dto.birthDate) }),
       },
     });

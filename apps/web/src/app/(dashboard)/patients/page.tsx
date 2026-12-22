@@ -1,12 +1,18 @@
 'use client';
 
 import { FormEvent, Suspense, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { Pencil } from 'lucide-react';
 import { api, downloadFile } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { calculateAge } from '@/lib/format';
 import { PATIENT_WRITE_ROLES, hasAnyRole } from '@/lib/roles';
 import { useAuth } from '@/hooks/useAuth';
+import {
+  PatientEditModal,
+  type EditablePatient,
+} from '@/components/patients/patient-edit-modal';
 
 interface Patient {
   id: string;
@@ -75,6 +81,7 @@ function PatientsContent() {
   const [limit] = useState(20);
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
+  const [editPatient, setEditPatient] = useState<Patient | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const canExportPatients = user?.role === 'SUPER_ADMIN';
@@ -215,7 +222,14 @@ function PatientsContent() {
                 return (
                   <tr key={p.id}>
                     <td className="px-4 py-3 font-mono text-xs">{p.dni ?? '—'}</td>
-                    <td className="px-4 py-3">{name}</td>
+                    <td className="px-4 py-3">
+                      <Link
+                        href={`/patients/${p.id}`}
+                        className="font-medium text-primary-700 hover:underline"
+                      >
+                        {name}
+                      </Link>
+                    </td>
                     <td className="px-4 py-3">{p.phone ?? '—'}</td>
                     <td className="px-4 py-3">
                       <span
@@ -230,19 +244,29 @@ function PatientsContent() {
                     <td className="px-4 py-3">{age !== null ? `${age} años` : '—'}</td>
                     {canManagePatients ? (
                       <td className="px-4 py-3 text-right">
-                        {isActive(p) ? (
+                        <div className="flex items-center justify-end gap-2">
                           <button
                             type="button"
-                            onClick={() => deactivate(p)}
-                            className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700"
+                            onClick={() => setEditPatient(p)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
                           >
-                            Desactivar
+                            <Pencil className="h-3.5 w-3.5" />
+                            Editar
                           </button>
-                        ) : (
-                          <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-600">
-                            Inactivo
-                          </span>
-                        )}
+                          {isActive(p) ? (
+                            <button
+                              type="button"
+                              onClick={() => deactivate(p)}
+                              className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700"
+                            >
+                              Desactivar
+                            </button>
+                          ) : (
+                            <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-600">
+                              Inactivo
+                            </span>
+                          )}
+                        </div>
                       </td>
                     ) : null}
                   </tr>
@@ -282,6 +306,14 @@ function PatientsContent() {
             setModalOpen(false);
             await load();
           }}
+        />
+      )}
+
+      {editPatient && (
+        <PatientEditModal
+          patient={editPatient as EditablePatient}
+          onClose={() => setEditPatient(null)}
+          onSaved={load}
         />
       )}
     </div>

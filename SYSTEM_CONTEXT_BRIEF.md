@@ -43,7 +43,7 @@ ERP/HIS para el Policonsultorio UNIOR (Bolivia, moneda `BOB`/`Bs.`, `es-BO`, zon
 
 ## 5. Calidad y operación
 
-- Pruebas: 177 unitarias API, 54 E2E API (13 suites), 10 unitarias Web; lint API sin errores.
+- Pruebas: 179 unitarias API, 55 E2E API (14 suites), 10 unitarias Web; lint API sin errores.
 - Observabilidad: request ID, logs estructurados básicos, health con versión/uptime/DB, pantalla de auditoría y webhook de alertas de respaldo.
 - CI en GitHub Actions (`.github/workflows/ci.yml`).
 - Despliegue en Dokploy con Dockerfiles multi-stage; PostgreSQL 18 con volumen persistente, API aplica migraciones al arrancar; seed de producción estricto.

@@ -2,6 +2,11 @@
 
 ## [Sin publicar] — 2026-12-21
 
+### Edición de pacientes
+
+- La lista de pacientes ahora enlaza al detalle desde el nombre e incluye botón **Editar**; el detalle muestra **Editar paciente** con formulario completo (datos personales, contacto, contacto de emergencia e información clínica).
+- Backend `PUT /api/patients/:id` ampliado para los campos de contacto, emergencia y notas, con validación de CI duplicada en la sede.
+
 ### Buzón de contactos del sitio
 
 - Nuevo `ContactMessage` (`contact_messages`) con estados `NEW/READ/ATTENDED/ARCHIVED`, notas internas y trazabilidad de atención.

@@ -9,7 +9,7 @@
 - RBAC y guards globales activos: `JwtAuthGuard` → `RolesGuard` → `PermissionsGuard`.
 - Aislamiento por sede (`clinicId`) aplicado en módulos clínicos, financieros, inventario y proveedores.
 - `pnpm audit --prod --audit-level=high`: **0 críticas, 0 altas** al 2026-12-21 (quedan 9 moderadas transitivas).
-- **54 pruebas E2E** (13 suites), **177 unitarias API** y **10 unitarias Web** en verde.
+- **55 pruebas E2E** (14 suites), **179 unitarias API** y **10 unitarias Web** en verde.
 - CI en GitHub Actions ejecuta migraciones, seed, lint, pruebas, builds y auditoría de dependencias.
 
 ## 2. Autenticación, sesiones y RBAC
@@ -60,8 +60,8 @@
 ## 8. Evidencias automatizadas
 
 ```sh
-pnpm --filter @poli-erp/api test         # 33 suites, 177 pruebas
-pnpm --filter @poli-erp/api test:e2e     # 13 suites, 54 pruebas
+pnpm --filter @poli-erp/api test         # 33 suites, 179 pruebas
+pnpm --filter @poli-erp/api test:e2e     # 14 suites, 55 pruebas
 pnpm --filter @poli-erp/web test         # 4 archivos, 10 pruebas
 pnpm lint                                # API sin errores
 pnpm audit --prod --audit-level=high     # 0 altas/críticas
