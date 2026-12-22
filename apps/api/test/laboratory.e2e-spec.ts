@@ -1,6 +1,7 @@
 import { Test, type TestingModule } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
+import { Gender } from '@poli-erp/database';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/shared/prisma/prisma.service';
 
@@ -47,8 +48,20 @@ describe('Laboratory E2E', () => {
     receptionToken = await login('recepcion@unior.local', 'Recep123!');
     labToken = await login('lab@unior.local', 'Lab123!');
 
-    const patient = await prisma.patient.findFirstOrThrow({
-      where: { isActive: true },
+    const admin = await prisma.user.findUniqueOrThrow({
+      where: { email: 'admin@unior.local' },
+      select: { clinicId: true },
+    });
+    const patient = await prisma.patient.create({
+      data: {
+        clinicId: admin.clinicId,
+        dni: `E2E-LAB-${Date.now()}`,
+        firstName: 'Paciente',
+        lastName: 'Laboratorio E2E',
+        birthDate: new Date('1990-01-01T00:00:00.000Z'),
+        gender: Gender.MALE,
+        phone: '70000002',
+      },
       select: { id: true },
     });
     patientId = patient.id;
@@ -117,6 +130,10 @@ describe('Laboratory E2E', () => {
           where: { entityId: supplyProductId },
         });
         await prisma.product.deleteMany({ where: { id: supplyProductId } });
+      }
+      if (patientId) {
+        await prisma.audit.deleteMany({ where: { entityId: patientId } });
+        await prisma.patient.deleteMany({ where: { id: patientId } });
       }
     }
     await app?.close();

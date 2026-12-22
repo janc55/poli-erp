@@ -7,7 +7,7 @@
 - Nuevo `ContactMessage` (`contact_messages`) con estados `NEW/READ/ATTENDED/ARCHIVED`, notas internas y trazabilidad de atención.
 - Endpoint público `POST /api/public/contact` con validación, honeypot y rate limit; formulario `/contacto` del sitio guarda la consulta y mantiene el enlace opcional a WhatsApp.
 - Backend `GET/PATCH /api/contacts` filtrado por clínica y pantalla `/contacts` en el ERP para recepción y administración (permisos `contacts:read`/`contacts:write`, migración con permisos para instalaciones existentes). Ver `docs/CONTACTS.md`.
-- Pruebas E2E del flujo público, buzón, permisos y auditoría; corregida una prueba unitaria de citas dependiente de la zona horaria del runner de CI (ahora usa UTC explícito para `America/La_Paz`).
+- Pruebas E2E del flujo público, buzón, permisos y auditoría; corregida una prueba unitaria de citas dependiente de la zona horaria del runner de CI (ahora usa UTC explícito para `America/La_Paz`) y las suites E2E de laboratorio e imagenología crean su propio paciente temporal en lugar de depender de datos demo.
 
 ### Bloque C: inventario, exportaciones y recordatorio de 24 h
 

@@ -1,6 +1,7 @@
 import { Test, type TestingModule } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
+import { Gender } from '@poli-erp/database';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/shared/prisma/prisma.service';
 
@@ -63,8 +64,16 @@ describe('Imaging E2E', () => {
     });
     doctorId = doctor.id;
 
-    const patient = await prisma.patient.findFirstOrThrow({
-      where: { clinicId, isActive: true },
+    const patient = await prisma.patient.create({
+      data: {
+        clinicId,
+        dni: `E2E-IMG-${Date.now()}`,
+        firstName: 'Paciente',
+        lastName: 'Imagenología E2E',
+        birthDate: new Date('1990-01-01T00:00:00.000Z'),
+        gender: Gender.MALE,
+        phone: '70000001',
+      },
       select: { id: true },
     });
     patientId = patient.id;
@@ -159,6 +168,10 @@ describe('Imaging E2E', () => {
       }
       if (medicalRecordId) {
         await prisma.medicalRecord.deleteMany({ where: { id: medicalRecordId } });
+      }
+      if (patientId) {
+        await prisma.audit.deleteMany({ where: { entityId: patientId } });
+        await prisma.patient.deleteMany({ where: { id: patientId } });
       }
     }
     await app?.close();
