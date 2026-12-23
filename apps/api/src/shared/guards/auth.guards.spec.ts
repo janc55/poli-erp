@@ -8,6 +8,7 @@ import {
 import type { AuthUser } from '../decorators/current-user.decorator';
 import {
   JwtAuthGuard,
+  PasswordChangeGuard,
   PermissionsGuard,
   RolesGuard,
 } from './auth.guards';
@@ -117,6 +118,42 @@ describe('RolesGuard', () => {
     const guard = new RolesGuard(reflectorFor({ roles: ['ADMIN'] }));
 
     expect(guard.canActivate(contextFor(superAdminUser))).toBe(true);
+  });
+});
+
+describe('PasswordChangeGuard', () => {
+  it('bloquea endpoints protegidos mientras haya cambio pendiente', () => {
+    const guard = new PasswordChangeGuard(
+      reflectorFor({ permissions: ['patients:read'] }),
+    );
+    const context = {
+      getHandler: () => function handler() {},
+      getClass: () => class Controller {},
+      switchToHttp: () => ({
+        getRequest: () => ({
+          user: { ...receptionUser, mustChangePassword: true },
+          method: 'GET',
+          path: '/api/patients',
+        }),
+      }),
+    } as unknown as ExecutionContext;
+    expect(() => guard.canActivate(context)).toThrow(ForbiddenException);
+  });
+
+  it('permite cambiar la contraseña aunque el cambio esté pendiente', () => {
+    const guard = new PasswordChangeGuard(reflectorFor({}));
+    const context = {
+      getHandler: () => function handler() {},
+      getClass: () => class Controller {},
+      switchToHttp: () => ({
+        getRequest: () => ({
+          user: { ...receptionUser, mustChangePassword: true },
+          method: 'POST',
+          path: '/api/auth/change-password',
+        }),
+      }),
+    } as unknown as ExecutionContext;
+    expect(guard.canActivate(context)).toBe(true);
   });
 });
 

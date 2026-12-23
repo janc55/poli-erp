@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../../shared/prisma/prisma.service';
@@ -14,15 +15,46 @@ import {
   UpdateUserDto,
 } from './dto/user.dto';
 import { PaginationQueryDto } from '../../shared/dto/pagination.dto';
+import { randomInt } from 'crypto';
 import { Role } from '@poli-erp/database';
 import * as bcrypt from 'bcryptjs';
+import {
+  buildWelcomeEmail,
+} from '../../shared/mail/email-layout';
+import { sendTransactionalEmail } from '../../shared/mail/email-sender';
 
 @Injectable()
 export class UsersService {
+  private readonly logger = new Logger('Users');
+
   constructor(
     private prisma: PrismaService,
     private audit: AuditService,
   ) {}
+
+  private generateTemporaryPassword(length = 14): string {
+    const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+    const lower = 'abcdefghijkmnopqrstuvwxyz';
+    const digits = '23456789';
+    const symbols = '!@#$%*';
+    const all = `${upper}${lower}${digits}${symbols}`;
+    const pick = (source: string) => source[randomInt(source.length)];
+    const chars = [pick(upper), pick(lower), pick(digits), pick(symbols)];
+    while (chars.length < length) chars.push(pick(all));
+    for (let i = chars.length - 1; i > 0; i -= 1) {
+      const j = randomInt(i + 1);
+      [chars[i], chars[j]] = [chars[j], chars[i]];
+    }
+    return chars.join('');
+  }
+
+  private getWebUrl(): string {
+    return (
+      process.env.WEB_URL ??
+      process.env.NEXT_PUBLIC_ERP_URL ??
+      'http://localhost:3000'
+    ).replace(/\/+$/, '');
+  }
 
   async findAll(clinicId: string, query: PaginationQueryDto) {
     const page = query.page ?? 1;
@@ -57,6 +89,7 @@ export class UsersService {
           phone: true,
           role: true,
           isActive: true,
+          mustChangePassword: true,
           lastLogin: true,
           profile: true,
           doctorSpecialties: { include: { specialty: true } },
@@ -152,13 +185,21 @@ export class UsersService {
     });
     if (existing) throw new ConflictException('Email o CI ya registrados');
 
-    const hash = await bcrypt.hash(dto.password, 12);
+    const welcome = dto.sendWelcomeEmail === true;
+    if (!dto.password && !welcome) {
+      throw new BadRequestException(
+        'La contraseña es obligatoria si no se envía correo de bienvenida',
+      );
+    }
+    const plainPassword = dto.password ?? this.generateTemporaryPassword();
+    const hash = await bcrypt.hash(plainPassword, 12);
 
     const user = await this.prisma.user.create({
       data: {
         clinicId,
         email: dto.email,
         password: hash,
+        mustChangePassword: welcome,
         firstName: dto.firstName,
         lastName: dto.lastName,
         dni: dto.dni,
@@ -190,14 +231,73 @@ export class UsersService {
     });
 
     const { password: _, ...safe } = user;
+
+    if (!welcome) {
+      await this.audit.log({
+        userId: actor.id,
+        action: 'CREATE',
+        entity: 'User',
+        entityId: user.id,
+        newData: safe,
+      });
+      return { success: true, data: safe };
+    }
+
+    let welcomeEmailSent = false;
+    let provider: string | null = null;
+    let emailError: string | null = null;
+    const loginUrl = `${this.getWebUrl()}/login`;
+    const emailContent = buildWelcomeEmail({
+      firstName: dto.firstName,
+      email: dto.email,
+      temporaryPassword: plainPassword,
+      loginUrl,
+    });
+    try {
+      const delivery = await sendTransactionalEmail({
+        to: dto.email,
+        subject: emailContent.subject,
+        html: emailContent.html,
+        text: emailContent.text,
+      });
+      welcomeEmailSent = true;
+      provider = delivery.provider;
+    } catch (error) {
+      emailError = error instanceof Error ? error.message : String(error);
+      this.logger.error(
+        `No se pudo enviar el correo de bienvenida a ${dto.email}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
+
     await this.audit.log({
       userId: actor.id,
       action: 'CREATE',
       entity: 'User',
       entityId: user.id,
-      newData: safe,
+      newData: { ...safe, welcomeEmailSent },
     });
-    return { success: true, data: safe };
+
+    const dryRunDebug =
+      welcomeEmailSent &&
+      provider === 'dry-run' &&
+      process.env.NODE_ENV !== 'production'
+        ? { debugTemporaryPassword: plainPassword }
+        : {};
+
+    return {
+      success: true,
+      data: safe,
+      message: welcomeEmailSent
+        ? `Usuario creado. Se envió el correo de bienvenida a ${dto.email}.`
+        : 'Usuario creado, pero no se pudo enviar el correo de bienvenida. Puedes definir una nueva contraseña desde Editar usuario.',
+      meta: {
+        welcomeEmailSent,
+        provider,
+        ...(emailError ? { welcomeEmailError: true } : {}),
+        ...dryRunDebug,
+      },
+    };
   }
 
   async update(clinicId: string, actor: AuthUser, id: string, dto: UpdateUserDto) {
@@ -245,7 +345,9 @@ export class UsersService {
         lastName: dto.lastName,
         phone: dto.phone,
         role: dto.role,
-        ...(password ? { password } : {}),
+        ...(password
+          ? { password, mustChangePassword: true }
+          : {}),
         profile: {
           upsert: {
             create: {

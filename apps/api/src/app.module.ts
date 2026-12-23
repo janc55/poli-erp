@@ -44,6 +44,7 @@ import { RequestIdMiddleware } from './shared/middleware/request-id.middleware';
 import { validateEnv } from './shared/config/env.validation';
 import {
   JwtAuthGuard,
+  PasswordChangeGuard,
   PermissionsGuard,
   RolesGuard,
 } from './shared/guards/auth.guards';
@@ -114,6 +115,10 @@ import {
     {
       provide: APP_GUARD,
       useClass: JwtAuthGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: PasswordChangeGuard,
     },
     {
       provide: APP_GUARD,

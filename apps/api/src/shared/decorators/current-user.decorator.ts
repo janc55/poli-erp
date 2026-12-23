@@ -8,6 +8,7 @@ export interface AuthUser {
   firstName?: string;
   lastName?: string;
   permissions?: string[];
+  mustChangePassword?: boolean;
 }
 
 export const CurrentUser = createParamDecorator(

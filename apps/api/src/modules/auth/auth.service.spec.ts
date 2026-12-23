@@ -17,6 +17,7 @@ const mockUser = {
   phone: '809-555-0101',
   role: 'SUPER_ADMIN',
   isActive: true,
+  mustChangePassword: false,
   deletedAt: null,
   lastLogin: null,
   createdAt: new Date(),
@@ -180,6 +181,34 @@ describe('AuthService', () => {
     });
   });
 
+  describe('changePassword', () => {
+    it('actualiza la contraseña, limpia el cambio obligatorio y revoca sesiones', async () => {
+      const result = await service.changePassword('user-1', {
+        currentPassword: 'Admin123!',
+        newPassword: 'NuevaClave123!',
+      });
+      expect(result.message).toContain('actualizada');
+      expect(mockPrisma.user.update).toHaveBeenCalledWith({
+        where: { id: 'user-1' },
+        data: { password: expect.any(String), mustChangePassword: false },
+      });
+      expect(mockPrisma.refreshToken.deleteMany).toHaveBeenCalledWith({
+        where: { userId: 'user-1' },
+      });
+      expect(mockAudit.log).toHaveBeenCalled();
+    });
+
+    it('rechaza si la nueva contraseña es igual a la actual', async () => {
+      await expect(
+        service.changePassword('user-1', {
+          currentPassword: 'Admin123!',
+          newPassword: 'Admin123!',
+        }),
+      ).rejects.toThrow();
+      expect(mockPrisma.user.update).not.toHaveBeenCalled();
+    });
+  });
+
   describe('resetPassword', () => {
     const tokenRecord = {
       id: 'reset-1',
@@ -201,7 +230,7 @@ describe('AuthService', () => {
       expect(result.message).toContain('Contraseña actualizada');
       expect(mockPrisma.user.update).toHaveBeenCalledWith({
         where: { id: mockUser.id },
-        data: { password: expect.any(String) },
+        data: { password: expect.any(String), mustChangePassword: false },
       });
       expect(mockPrisma.passwordResetToken.update).toHaveBeenCalledWith({
         where: { id: 'reset-1' },

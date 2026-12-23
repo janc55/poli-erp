@@ -21,10 +21,22 @@ export default function LoginPage() {
   const [email, setEmail] = useState(showDemoCredentials ? 'admin@unior.local' : '');
   const [password, setPassword] = useState(showDemoCredentials ? 'Admin123!' : '');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (user) router.replace('/dashboard');
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('passwordChanged') === '1') {
+        setNotice('Contraseña actualizada. Inicia sesión con tu nueva contraseña.');
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (user) {
+      router.replace(user.mustChangePassword ? '/change-password' : '/dashboard');
+    }
   }, [user, router]);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -34,8 +46,10 @@ export default function LoginPage() {
     setError('');
     setSubmitting(true);
     try {
-      await login(email, password);
-      window.location.assign('/dashboard');
+      const loggedUser = await login(email, password);
+      window.location.assign(
+        loggedUser.mustChangePassword ? '/change-password' : '/dashboard',
+      );
     } catch (err) {
       const message = err instanceof Error ? err.message : 'No se pudo iniciar sesión';
       setError(
@@ -169,6 +183,15 @@ export default function LoginPage() {
                   ¿Olvidaste tu contraseña?
                 </Link>
               </div>
+
+              {notice && (
+                <div
+                  role="status"
+                  className="rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700 dark:border-green-500/30 dark:bg-green-500/10 dark:text-green-300"
+                >
+                  {notice}
+                </div>
+              )}
 
               {error && (
                 <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">

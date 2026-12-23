@@ -48,6 +48,17 @@ Cada nuevo contacto enviado desde `/contacto` queda en el buzón interno del ERP
 Atendido y Archivado, notas internas y enlaces para llamar o responder por
 WhatsApp/correo. Ver [`docs/CONTACTS.md`](./CONTACTS.md).
 
+### Alta de usuarios con contraseña temporal
+
+En **Usuarios → + Nuevo usuario**, por defecto está marcada la opción **Enviar correo de bienvenida con contraseña temporal**:
+
+1. La API genera una contraseña temporal aleatoria (no se muestra en producción), la guarda hasheada y envía el correo de bienvenida vía Resend.
+2. El usuario ingresa con esa contraseña temporal y el sistema lo lleva a `/change-password`.
+3. Hasta que cambie la contraseña, la API bloquea el resto de endpoints protegidos (solo permite `/auth/me`, `/auth/change-password` y `/auth/logout`).
+4. Al guardar la contraseña nueva se cierran las sesiones y el usuario inicia sesión nuevamente.
+
+Si se desmarca la opción, el administrador debe definir una contraseña inicial (se mantiene el flujo anterior). Si el sistema no puede enviar el correo, el usuario igual queda creado y la pantalla lo advierte para que se defina una contraseña desde **Editar usuario**. En desarrollo con `NOTIFICATIONS_DRY_RUN=true` la respuesta incluye una contraseña temporal de depuración solo fuera de producción.
+
 ## 3. Notificaciones por correo
 
 Plantillas y marca: [`docs/EMAILS.md`](./EMAILS.md). Observabilidad y alertas: [`docs/OBSERVABILITY.md`](./OBSERVABILITY.md).

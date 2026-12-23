@@ -43,6 +43,44 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
   }
 }
 
+interface PasswordChangeRequest {
+  user?: AuthUser;
+  method?: string;
+  path?: string;
+}
+
+const PASSWORD_CHANGE_ALLOWED = new Set([
+  'POST /api/auth/change-password',
+  'GET /api/auth/me',
+  'POST /api/auth/logout',
+]);
+
+/**
+ * Si el usuario tiene una contraseña temporal, solo puede consultar su perfil,
+ * cambiar la contraseña o cerrar sesión hasta completar el cambio obligatorio.
+ */
+@Injectable()
+export class PasswordChangeGuard implements CanActivate {
+  constructor(private reflector: Reflector) {}
+
+  canActivate(context: ExecutionContext): boolean {
+    if (isPublic(this.reflector, context)) return true;
+
+    const request = context
+      .switchToHttp()
+      .getRequest<PasswordChangeRequest>();
+    if (!request.user?.mustChangePassword) return true;
+
+    const method = (request.method ?? '').toUpperCase();
+    const path = (request.path ?? '').replace(/\/+$/, '');
+    if (PASSWORD_CHANGE_ALLOWED.has(`${method} ${path}`)) return true;
+
+    throw new ForbiddenException(
+      'Debes cambiar tu contraseña temporal antes de continuar.',
+    );
+  }
+}
+
 @Injectable()
 export class RolesGuard implements CanActivate {
   constructor(private reflector: Reflector) {}

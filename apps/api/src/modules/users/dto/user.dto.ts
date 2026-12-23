@@ -1,5 +1,6 @@
 import {
   IsArray,
+  IsBoolean,
   IsEmail,
   IsEnum,
   IsInt,
@@ -36,10 +37,20 @@ export class CreateUserDto {
   @IsEmail()
   email!: string;
 
-  @ApiProperty()
+  @ApiPropertyOptional({ minLength: 8, description: 'Obligatoria si no se envía correo de bienvenida' })
+  @IsOptional()
   @IsString()
   @MinLength(8)
-  password!: string;
+  password?: string;
+
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      'Genera una contraseña temporal si no se envía password, envía el correo de bienvenida y obliga a cambiarla al primer inicio de sesión.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  sendWelcomeEmail?: boolean;
 
   @ApiProperty()
   @IsString()

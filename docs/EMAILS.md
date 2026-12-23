@@ -22,6 +22,7 @@ Los correos del sistema se generan en `apps/api/src/shared/mail/email-layout.ts`
 | Resultados de laboratorio listos | `buildLabReadyEmail` | Enlace al sistema; no incluye valores clínicos. |
 | Informe de imagenología listo | `buildImagingReadyEmail` | Enlace al sistema; no incluye hallazgos clínicos. |
 | Restablecer contraseña | `buildPasswordResetEmail` | Enlace de un solo uso al ERP, vence en 60 minutos. |
+| Bienvenida / cuenta nueva | `buildWelcomeEmail` | Incluye usuario (email), contraseña temporal y enlace de ingreso; indica que deberá cambiarla al iniciar sesión. Se envía desde `UsersService.create` cuando se marca `sendWelcomeEmail`. |
 
 ## Variables de entorno
 

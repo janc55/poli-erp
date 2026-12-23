@@ -2,6 +2,13 @@
 
 ## [Sin publicar] — 2026-12-21
 
+### Bienvenida de usuarios y cambio obligatorio de contraseña
+
+- Al crear un usuario, el formulario permite generar una **contraseña temporal segura** y enviar un **correo de bienvenida** con el email de acceso, la contraseña temporal y el enlace al ERP.
+- Los usuarios creados con bienvenida quedan con `mustChangePassword = true`: al iniciar sesión son redirigidos a `/change-password` y la API bloquea el resto de endpoints (salvo perfil, cambio de contraseña y logout) hasta que definan su contraseña personal.
+- Si el administrador define manualmente una nueva contraseña desde **Editar usuario**, también se marca el cambio obligatorio para el siguiente inicio de sesión.
+- La recuperación de contraseña y el cambio voluntario limpian el flag y revocan las sesiones. Migración `20261223100000_user_must_change_password`.
+
 ### Edición de pacientes
 
 - La lista de pacientes ahora enlaza al detalle desde el nombre e incluye botón **Editar**; el detalle muestra **Editar paciente** con formulario completo (datos personales, contacto, contacto de emergencia e información clínica).

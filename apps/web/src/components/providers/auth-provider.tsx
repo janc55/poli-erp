@@ -23,8 +23,8 @@ interface AuthState {
   user: AuthUser | null;
   accessToken: string | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<void>;
-  logout: () => Promise<void>;
+  login: (email: string, password: string) => Promise<AuthUser>;
+  logout: (redirectTo?: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthState | undefined>(undefined);
@@ -60,16 +60,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(async (email: string, password: string) => {
     const response = await api.auth.login({ email, password });
+    const loggedUser = response.user as AuthUser;
     persistSession(
       response.accessToken,
       response.refreshToken,
-      response.user as AuthUser,
+      loggedUser,
     );
-    setUser(response.user as AuthUser);
+    setUser(loggedUser);
     setAccessToken(response.accessToken);
+    return loggedUser;
   }, []);
 
-  const logout = useCallback(async () => {
+  const logout = useCallback(async (redirectTo = '/login') => {
     const refreshToken = getStoredRefreshToken();
     if (refreshToken) {
       try {
@@ -81,7 +83,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     clearStoredSession();
     setUser(null);
     setAccessToken(null);
-    router.push('/login');
+    router.push(redirectTo);
   }, [router]);
 
   const value = useMemo(

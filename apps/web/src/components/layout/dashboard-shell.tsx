@@ -1,14 +1,23 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { Sidebar } from './sidebar';
 import { Header } from './header';
+import { useAuth } from '@/hooks/useAuth';
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { user } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+
+  useEffect(() => {
+    if (user?.mustChangePassword) {
+      router.replace('/change-password');
+    }
+  }, [router, user?.mustChangePassword]);
 
   useEffect(() => {
     setCollapsed(window.localStorage.getItem('sidebar-collapsed') === '1');

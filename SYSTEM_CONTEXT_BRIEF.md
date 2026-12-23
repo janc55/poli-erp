@@ -31,7 +31,8 @@ ERP/HIS para el Policonsultorio UNIOR (Bolivia, moneda `BOB`/`Bs.`, `es-BO`, zon
 
 ## 4. Seguridad y multi-sede
 
-- RBAC: guards globales `JwtAuthGuard → RolesGuard → PermissionsGuard`; `SUPER_ADMIN` transversal.
+- Usuarios nuevos reciben contraseña temporal por correo con marca institucional y quedan obligados a cambiarla en el primer inicio de sesión (`mustChangePassword` y bloqueo de API hasta completarlo).
+- RBAC: guards globales `JwtAuthGuard → PasswordChangeGuard → RolesGuard → PermissionsGuard`; `SUPER_ADMIN` transversal.
 - JWT de acceso + refresh tokens opacos persistidos; bcrypt coste 12; recuperación de contraseña con token hasheado, expiración y revocación de refresh tokens, correo Resend con marca y pantallas `/forgot-password` y `/reset-password` en el ERP.
 - `clinicId` se toma siempre del usuario autenticado; filtros por sede en servicios y pruebas E2E multi-clínica. `Supplier` ya incorpora `clinicId` y código único por clínica.
 - Auditoría en mutaciones y exportaciones; pantalla `/audit` con filtros y detalle; exportación de pacientes restringida a `SUPER_ADMIN`.
@@ -43,7 +44,7 @@ ERP/HIS para el Policonsultorio UNIOR (Bolivia, moneda `BOB`/`Bs.`, `es-BO`, zon
 
 ## 5. Calidad y operación
 
-- Pruebas: 179 unitarias API, 55 E2E API (14 suites), 10 unitarias Web; lint API sin errores.
+- Pruebas: 183 unitarias API, 56 E2E API (15 suites), 10 unitarias Web; lint API sin errores.
 - Observabilidad: request ID, logs estructurados básicos, health con versión/uptime/DB, pantalla de auditoría y webhook de alertas de respaldo.
 - CI en GitHub Actions (`.github/workflows/ci.yml`).
 - Despliegue en Dokploy con Dockerfiles multi-stage; PostgreSQL 18 con volumen persistente, API aplica migraciones al arrancar; seed de producción estricto.

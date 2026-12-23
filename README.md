@@ -72,9 +72,9 @@ Usuarios demo locales (`pnpm db:seed`, nunca en producción): `admin@unior.local
 
 ## Seguridad y calidad
 
-- RBAC con guards globales (`JwtAuthGuard` → `RolesGuard` → `PermissionsGuard`) y permisos en JWT.
+- RBAC con guards globales (`JwtAuthGuard` → `PasswordChangeGuard` → `RolesGuard` → `PermissionsGuard`) y permisos en JWT.
 - Aislamiento por sede (`clinicId`) en todos los módulos clínicos, financieros y de inventario/proveedores.
-- Auditoría de mutaciones/exportaciones con pantalla `/audit`; contraseñas bcrypt; recuperación de contraseña con token de un solo uso, correo Resend con marca y pantallas `/forgot-password` y `/reset-password`.
+- Auditoría de mutaciones/exportaciones con pantalla `/audit`; contraseñas bcrypt; alta con correo de bienvenida y contraseña temporal de cambio obligatorio; recuperación de contraseña con token de un solo uso, correo Resend con marca y pantallas `/forgot-password`, `/reset-password` y `/change-password`.
 - Correos transaccionales con cabecera degradado rojo, logo embebido y pie institucional (`docs/EMAILS.md`).
 - Rate limiting, Helmet, validación estricta de DTOs, CORS por lista blanca, WebSocket autenticado por salas de clínica.
 - Cabeceras de seguridad y CSP en Web y sitio (`docs/SECURITY_HARDENING.md`); plan de cookies `HttpOnly` documentado.

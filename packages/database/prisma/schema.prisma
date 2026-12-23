@@ -452,10 +452,11 @@ model User {
   dni       String    @unique
   phone     String?
   role      Role      @default(RECEPTION)
-  isActive  Boolean   @default(true)
-  lastLogin DateTime?
-  deletedAt DateTime?
-  createdAt DateTime  @default(now())
+  isActive            Boolean   @default(true)
+  lastLogin           DateTime?
+  mustChangePassword  Boolean   @default(false)
+  deletedAt           DateTime?
+  createdAt           DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
   clinic                Clinic                 @relation(fields: [clinicId], references: [id])

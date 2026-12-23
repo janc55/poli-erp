@@ -85,6 +85,7 @@ export class AuthService {
         lastName: user.lastName,
         role: user.role,
         clinicId: user.clinicId,
+        mustChangePassword: user.mustChangePassword,
       },
     };
   }
@@ -138,6 +139,7 @@ export class AuthService {
         clinicId: true,
         phone: true,
         dni: true,
+        mustChangePassword: true,
         profile: true,
       },
     });
@@ -152,14 +154,26 @@ export class AuthService {
 
     const ok = await bcrypt.compare(dto.currentPassword, user.password);
     if (!ok) throw new UnauthorizedException('Contraseña actual incorrecta');
+    if (dto.newPassword === dto.currentPassword) {
+      throw new BadRequestException(
+        'La nueva contraseña debe ser diferente a la actual',
+      );
+    }
 
     const hash = await bcrypt.hash(dto.newPassword, 12);
     await this.prisma.user.update({
       where: { id: userId },
-      data: { password: hash },
+      data: { password: hash, mustChangePassword: false },
     });
 
     await this.prisma.refreshToken.deleteMany({ where: { userId } });
+    await this.audit.log({
+      userId,
+      action: 'UPDATE',
+      entity: 'User',
+      entityId: userId,
+      newData: { event: 'PASSWORD_CHANGED' },
+    });
     return { message: 'Contraseña actualizada. Sesiones cerradas.' };
   }
 
@@ -263,7 +277,7 @@ export class AuthService {
     await this.prisma.$transaction(async (tx) => {
       await tx.user.update({
         where: { id: record.userId },
-        data: { password: passwordHash },
+        data: { password: passwordHash, mustChangePassword: false },
       });
 
       await tx.passwordResetToken.update({

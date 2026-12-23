@@ -21,6 +21,7 @@ const PROTECTED_PREFIXES = [
   '/imaging-orders',
   '/notifications',
   '/audit',
+  '/change-password',
 ];
 
 const PUBLIC_PATHS = ['/login', '/forgot-password', '/reset-password'];

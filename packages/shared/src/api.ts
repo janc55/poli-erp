@@ -44,6 +44,7 @@ export interface LoginResponse {
     lastName: string;
     role: string;
     clinicId: string;
+    mustChangePassword?: boolean;
   };
 }
 

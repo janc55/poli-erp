@@ -33,6 +33,7 @@ interface User {
   phone: string | null;
   role: string;
   isActive: boolean;
+  mustChangePassword?: boolean;
   lastLogin: string | null;
   profile?: { title?: string | null; licenseNumber?: string | null } | null;
   doctorSpecialties?: Array<{ specialty?: SpecialtyRef | null }>;
@@ -48,6 +49,7 @@ interface User {
 interface UserForm {
   email: string;
   password: string;
+  sendWelcomeEmail: boolean;
   firstName: string;
   lastName: string;
   dni: string;
@@ -89,7 +91,8 @@ const ROLE_OPTIONS = Object.values(Role).filter((role) => role !== Role.PATIENT)
 function emptyForm(): UserForm {
   return {
     email: '',
-    password: 'User123!',
+    password: '',
+    sendWelcomeEmail: true,
     firstName: '',
     lastName: '',
     dni: '',
@@ -126,6 +129,10 @@ export default function UsersPage() {
   const [editing, setEditing] = useState<User | null>(null);
   const [form, setForm] = useState<UserForm>(emptyForm);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState<{
+    tone: 'success' | 'info';
+    text: string;
+  } | null>(null);
   const [saving, setSaving] = useState(false);
 
   const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN';
@@ -167,6 +174,7 @@ export default function UsersPage() {
     setEditing(null);
     setForm(emptyForm());
     setError('');
+    setNotice(null);
     setOpen(true);
   }
 
@@ -175,6 +183,7 @@ export default function UsersPage() {
     setForm({
       email: target.email,
       password: '',
+      sendWelcomeEmail: false,
       firstName: target.firstName,
       lastName: target.lastName,
       dni: target.dni,
@@ -195,6 +204,7 @@ export default function UsersPage() {
         })) ?? [],
     });
     setError('');
+    setNotice(null);
     setOpen(true);
   }
 
@@ -202,9 +212,19 @@ export default function UsersPage() {
     event.preventDefault();
     setSaving(true);
     setError('');
+    setNotice(null);
 
-    if (!editing && form.password.length < 8) {
+    if (
+      !editing &&
+      !form.sendWelcomeEmail &&
+      form.password.length < 8
+    ) {
       setError('La contraseña debe tener al menos 8 caracteres.');
+      setSaving(false);
+      return;
+    }
+    if (editing && form.password && form.password.length < 8) {
+      setError('La nueva contraseña debe tener al menos 8 caracteres.');
       setSaving(false);
       return;
     }
@@ -236,16 +256,47 @@ export default function UsersPage() {
         licenseNumber: form.licenseNumber.trim() || undefined,
         specialtyIds: form.role === Role.DOCTOR ? form.specialtyIds : [],
       };
-      if (form.password) payload.password = form.password;
-
       let userId = editing?.id;
+      let createNotice: { tone: 'success' | 'info'; text: string } | null =
+        null;
       if (editing) {
+        if (form.password) payload.password = form.password;
         await api.users.update(editing.id, payload);
       } else {
+        if (form.sendWelcomeEmail) {
+          payload.sendWelcomeEmail = true;
+        } else {
+          payload.password = form.password;
+        }
         const created = (await api.users.create(payload)) as {
           data?: { id?: string };
+          message?: string;
+          meta?: {
+            welcomeEmailSent?: boolean;
+            debugTemporaryPassword?: string;
+          };
         };
         userId = created.data?.id;
+        if (form.sendWelcomeEmail) {
+          const sent = created.meta?.welcomeEmailSent !== false;
+          const baseMessage =
+            created.message ??
+            (sent
+              ? 'Usuario creado y correo de bienvenida enviado.'
+              : 'Usuario creado, pero no se pudo enviar el correo de bienvenida.');
+          const debugPassword = created.meta?.debugTemporaryPassword;
+          createNotice = {
+            tone: sent ? 'success' : 'info',
+            text: debugPassword
+              ? `${baseMessage} Contraseña temporal (solo pruebas): ${debugPassword}`
+              : baseMessage,
+          };
+        } else {
+          createNotice = {
+            tone: 'success',
+            text: created.message ?? 'Usuario creado correctamente.',
+          };
+        }
       }
 
       if (form.role === Role.DOCTOR && userId) {
@@ -263,6 +314,13 @@ export default function UsersPage() {
       setOpen(false);
       setEditing(null);
       setForm(emptyForm());
+      if (createNotice) setNotice(createNotice);
+      if (editing && form.password) {
+        setNotice({
+          tone: 'info',
+          text: 'Usuario actualizado. La nueva contraseña deberá cambiarse al iniciar sesión.',
+        });
+      }
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo guardar el usuario');
@@ -315,6 +373,11 @@ export default function UsersPage() {
       </div>
 
       {error && !open ? <Alert tone="error" className="mb-4">{error}</Alert> : null}
+      {notice && !open ? (
+        <Alert tone={notice.tone} className="mb-4">
+          {notice.text}
+        </Alert>
+      ) : null}
 
       <div className="mb-4">
         <input
@@ -365,6 +428,11 @@ export default function UsersPage() {
                       {u.profile?.title && (
                         <span className="ml-2 text-xs text-slate-500">· {u.profile.title}</span>
                       )}
+                      {u.mustChangePassword ? (
+                        <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-700">
+                          Cambio de contraseña pendiente
+                        </span>
+                      ) : null}
                     </td>
                     <td className="px-4 py-3 text-sm text-slate-700">{u.dni}</td>
                     <td className="px-4 py-3">
@@ -464,21 +532,67 @@ export default function UsersPage() {
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
               />
             </label>
-            <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">
-                {editing ? 'Nueva contraseña (opcional)' : 'Contraseña *'}
-              </span>
-              <Input
-                type="password"
-                required={!editing}
-                minLength={8}
-                autoComplete="new-password"
-                value={form.password}
-                onChange={(e) => setForm({ ...form, password: e.target.value })}
-                placeholder={editing ? 'Dejar en blanco para mantener' : 'Mínimo 8 caracteres'}
-              />
-            </label>
+            {editing ? (
+              <label className="block">
+                <span className="mb-1 block text-sm font-medium text-slate-700">
+                  Nueva contraseña (opcional)
+                </span>
+                <Input
+                  type="password"
+                  minLength={8}
+                  autoComplete="new-password"
+                  value={form.password}
+                  onChange={(e) => setForm({ ...form, password: e.target.value })}
+                  placeholder="Dejar en blanco para mantener"
+                />
+                <span className="mt-1 block text-xs text-slate-500">
+                  Si la defines, el usuario deberá cambiarla al iniciar sesión.
+                </span>
+              </label>
+            ) : null}
           </div>
+
+          {!editing ? (
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+              <label className="flex cursor-pointer items-start gap-2.5 text-sm">
+                <input
+                  type="checkbox"
+                  checked={form.sendWelcomeEmail}
+                  onChange={(e) =>
+                    setForm({ ...form, sendWelcomeEmail: e.target.checked })
+                  }
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-300"
+                />
+                <span>
+                  <span className="block font-medium text-slate-800">
+                    Enviar correo de bienvenida con contraseña temporal
+                  </span>
+                  <span className="mt-0.5 block text-xs text-slate-500">
+                    Se genera una contraseña temporal segura y se envía al correo indicado.
+                    Al iniciar sesión por primera vez, el usuario deberá cambiarla.
+                  </span>
+                </span>
+              </label>
+              {!form.sendWelcomeEmail ? (
+                <label className="mt-3 block">
+                  <span className="mb-1 block text-sm font-medium text-slate-700">
+                    Contraseña inicial *
+                  </span>
+                  <Input
+                    type="password"
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    value={form.password}
+                    onChange={(e) =>
+                      setForm({ ...form, password: e.target.value })
+                    }
+                    placeholder="Mínimo 8 caracteres"
+                  />
+                </label>
+              ) : null}
+            </div>
+          ) : null}
 
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block">
@@ -744,7 +858,13 @@ export default function UsersPage() {
               Cancelar
             </Button>
             <Button type="submit" disabled={saving}>
-              {saving ? 'Guardando…' : editing ? 'Guardar cambios' : 'Crear usuario'}
+              {saving
+                ? 'Guardando…'
+                : editing
+                  ? 'Guardar cambios'
+                  : form.sendWelcomeEmail
+                    ? 'Crear y enviar correo'
+                    : 'Crear usuario'}
             </Button>
           </div>
         </form>

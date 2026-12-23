@@ -11,6 +11,7 @@ export interface AuthUser {
   firstName?: string;
   lastName?: string;
   permissions?: string[];
+  mustChangePassword?: boolean;
 }
 
 export interface ClinicSettings {
@@ -69,6 +70,7 @@ export interface UserSummary {
   phone?: string | null;
   role: string;
   isActive: boolean;
+  mustChangePassword?: boolean;
   lastLogin?: IsoDate | null;
   profile?: {
     title?: string | null;

@@ -199,6 +199,63 @@ export function buildPasswordResetCtaUrl(webUrl: string, token: string) {
   return `${base}/reset-password?token=${encodeURIComponent(token)}`;
 }
 
+export function buildWelcomeEmail(input: {
+  firstName: string;
+  email: string;
+  temporaryPassword: string;
+  loginUrl: string;
+}) {
+  const name = input.firstName.trim() || 'usuario';
+  const subject = 'Bienvenido a Poli-ERP · Acceso temporal';
+  const html = renderBrandEmail({
+    title: 'Bienvenido a Poli-ERP',
+    preheader: `Tu cuenta de acceso a ${CLINIC_PUBLIC.name} está lista.`,
+    badge: 'Acceso al sistema',
+    body: `
+      <p style="margin:0 0 14px;">Hola <strong>${escapeHtml(name)}</strong>:</p>
+      <p style="margin:0 0 14px;">
+        Se creó tu cuenta de acceso al sistema de gestión de
+        <strong>${escapeHtml(CLINIC_PUBLIC.name)}</strong>. Estos son tus datos de ingreso:
+      </p>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;margin:16px 0 18px;background-color:#F8FAFC;border:1px solid #E5E7EB;border-radius:10px;">
+        <tr>
+          <td style="padding:12px 14px;border-bottom:1px solid #EEF0F3;color:#58595B;font-size:13px;width:42%;">Usuario</td>
+          <td style="padding:12px 14px;border-bottom:1px solid #EEF0F3;color:#111827;font-size:14px;font-weight:600;word-break:break-all;">${escapeHtml(input.email)}</td>
+        </tr>
+        <tr>
+          <td style="padding:12px 14px;color:#58595B;font-size:13px;">Contraseña temporal</td>
+          <td style="padding:12px 14px;color:#111827;font-size:15px;font-weight:700;font-family:Consolas,Menlo,Monaco,monospace;word-break:break-all;">${escapeHtml(input.temporaryPassword)}</td>
+        </tr>
+      </table>
+      <p style="margin:0 0 14px;">
+        Al iniciar sesión por primera vez, el sistema te pedirá cambiar esta contraseña temporal
+        antes de continuar.
+      </p>
+    `,
+    cta: { label: 'Iniciar sesión', url: input.loginUrl },
+    note:
+      '<strong>Seguridad:</strong> no compartas esta contraseña temporal. Si no esperabas este correo, comunícate con la administración del sistema.',
+  });
+  const text = [
+    `Hola ${name}:`,
+    '',
+    `Se creó tu cuenta de acceso a ${CLINIC_PUBLIC.name}.`,
+    '',
+    `Usuario: ${input.email}`,
+    `Contraseña temporal: ${input.temporaryPassword}`,
+    '',
+    `Al iniciar sesión por primera vez, el sistema te pedirá cambiar esta contraseña temporal antes de continuar.`,
+    '',
+    `Ingresa en: ${input.loginUrl}`,
+    '',
+    'Seguridad: no compartas esta contraseña temporal.',
+    '',
+    `${CLINIC_PUBLIC.name}`,
+    CLINIC_PUBLIC.website,
+  ].join('\n');
+  return { subject, html, text };
+}
+
 export function clinicContactText() {
   return `${CLINIC_PUBLIC.phone} · WhatsApp ${CLINIC_PUBLIC.whatsapp} · ${clinicWhatsappUrl()}`;
 }

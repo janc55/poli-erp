@@ -31,6 +31,7 @@ Completar en el VPS/Dokploy y adjuntar evidencia (captura, comando o fecha/hora)
 - [ ] Recordatorios de 24 horas y 1 hora programados y correo de reprogramación recibido.
 - [ ] Botón de WhatsApp abre `wa.me` con el mensaje y el teléfono correctos.
 - [ ] Log de notificaciones visible en `/notifications`.
+- [ ] Alta de usuario con correo de bienvenida recibido, primer ingreso con contraseña temporal y cambio obligatorio aplicado.
 - [ ] Formulario `/contacto` del sitio guarda la consulta y aparece en `/contacts`.
 - [ ] `/api/health` → `200` con `database: "up"`.
 
