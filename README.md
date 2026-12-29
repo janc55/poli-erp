@@ -102,6 +102,7 @@ Usuarios demo locales (`pnpm db:seed`, nunca en producción): `admin@unior.local
 - [Roles](docs/ROLES.md)
 - [Performance](docs/PERFORMANCE.md)
 - [Checklist go-live](docs/GO_LIVE_CHECKLIST.md)
+- [Checklist de pruebas manuales](docs/MANUAL_TEST_CHECKLIST.md)
 - [Changelog](CHANGELOG.md)
 
 ## Mejoras pendientes / backlog
